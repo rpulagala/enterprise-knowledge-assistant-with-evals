@@ -1,0 +1,452 @@
+? How many PTO days do I get in my first year?
+@ hr-01#1 | us | easy
+= 15 days per calendar year for US full-time employees in their first three years.
+> 15 days of PTO per calendar year in their first three years
+? ive been here 4 yrs, how much vacation do i have now
+@ hr-01#1 | us | medium | informal
+= 20 days per year, because you have completed three years of service.
+> rises to 20 days after three completed years
+? I just hit my 7 year anniversary. Does my PTO go up?
+@ hr-01#1 | us | easy
+= Yes, to 25 days per year after seven completed years.
+> 25 days after seven completed years
+? What leave do employees in Hyderabad get each year?
+@ hr-01#1 | india | medium | regional
+= 18 days of earned leave and 8 days of casual leave per calendar year.
+> 18 days of earned leave and 8 days of casual leave
+? I work 25 hours a week. Do I get any PTO?
+@ hr-01#1 | us | medium
+= Yes. Part-time employees working 20 or more hours per week get PTO pro rata to contracted hours.
+> work 20 hours or more per week receive PTO pro rata
+? how far in advance do i need to ask for 2 days off
+@ hr-01#2 | us | easy | informal
+= At least 5 business days of notice for requests of up to four consecutive days.
+> up to four consecutive days need at least 5 business days of notice
+? Planning a two week trip in July. When do I have to put the request in and where?
+@ hr-01#2 | us | medium | multi_part
+= Submit it in Workbench under Time Off at least 3 weeks ahead, since it is five or more consecutive days.
+> Submit PTO requests in Workbench under Time Off
+> five or more consecutive days need at least 3 weeks of notice
+? My manager hasn't responded to my PTO request for a week, is that ok?
+@ hr-01#2 | us | medium
+= No. Managers must approve or decline within 3 business days.
+> Managers must approve or decline within 3 business days
+? Can my boss just say no to my vacation?
+@ hr-01#2 | us | medium
+= Only for documented coverage reasons, and the manager must offer alternative dates.
+> only for documented coverage reasons and must offer alternative dates
+? Do unused vacation days roll over?
+@ hr-01#3 | us | medium | multi_part
+= US employees can carry over up to 5 unused days, which expire on March 31.
+> carry over up to 5 unused PTO days
+> Carried-over days expire on March 31
+? I am in Hyderabad, how many earned leaves can I carry forward and what about casual leave?
+@ hr-01#3 | india | medium | regional,multi_part
+= Up to 30 days of earned leave carry over. Casual leave does not carry over.
+> carry over up to 30 days of earned leave, and casual leave does not carry over
+? Can I cash out my PTO instead of taking it?
+@ hr-01#3 | us | easy
+= No, not during employment. Accrued unused PTO is paid out only in the final paycheck when employment ends.
+> PTO cannot be cashed out during employment
+> Accrued unused PTO is paid out in the final paycheck
+? How many company holidays do we have?
+@ hr-01#4 | unspecified | medium | regional
+= US offices have 11 paid holidays. Hyderabad has 12, of which 3 are floating holidays the employee chooses.
+> US offices observe 11 paid company holidays
+> 12 paid holidays, of which 3 are floating holidays
+? what do i get paid if i have to work on christmas day in the warehouse
+@ hr-01#4 | warehouse | medium | informal
+= Double time, if Christmas Day is a company holiday and you are required to work it.
+> required to work on a company holiday are paid at double time
+? I've used all my PTO but need two more days. Any options?
+@ hr-01#5 | us | medium
+= You may borrow up to 3 days against future accrual with manager approval.
+> borrow up to 3 days of PTO against future accrual with manager approval
+? can i take off the week of thanksgiving, i work in the warehouse
+@ hr-01#5 | warehouse | hard | inference
+= Normally no. The warehouse PTO blackout runs November 20 to December 24. An exception needs site director approval.
+> PTO blackout from November 20 to December 24
+> Exceptions to the blackout need approval from the site director
+? If I quit with a negative PTO balance what happens?
+@ hr-01#5 | us | easy
+= It is deducted from the final paycheck where the law allows.
+> negative balance at termination is deducted from the final paycheck where the law allows
+? How long is maternity leave in the US?
+@ hr-02#2 | us | easy
+= 16 weeks at full pay for birthing parents.
+> Birthing parents receive 16 weeks of leave at full pay
+? my wife is due in march. how much time do i get and do i have to take it all at once
+@ hr-02#2 | us | medium | multi_part,informal
+= Non-birthing parents get 8 weeks at full pay. It can be split into at most two blocks of at least 2 weeks each.
+> Non-birthing parents receive 8 weeks of leave at full pay
+> maximum of two blocks, each at least 2 weeks long
+? Is adoption covered by parental leave?
+@ hr-02#1 | us | easy
+= Yes. Parental leave covers birth, adoption and foster placement.
+> covers birth, adoption and foster placement
+? I started 4 months ago and we're expecting a baby in 3 months. Am I eligible for paid parental leave?
+@ hr-02#1 | us | hard | inference,derived_number
+= Yes, if the baby arrives as expected. You need 6 months of service measured on the date of birth, and you would have about 7.
+> after 6 months of continuous service
+> measured on the date of birth or placement
+? What is the maternity leave entitlement in Hyderabad?
+@ hr-02#3 | india | medium | regional,multi_part
+= 26 weeks paid for the first two children and 12 weeks for a third or later child.
+> 26 weeks of paid maternity leave for the first two children
+> 12 weeks for a third or later child
+? Paternity leave for India employees?
+@ hr-02#3 | india | easy | regional
+= 4 weeks at full pay.
+> Paternity leave in Hyderabad is 4 weeks at full pay
+? How much notice do I give before parental leave and who do I tell?
+@ hr-02#4 | us | easy | multi_part
+= Tell your manager and People Operations at least 30 days before the expected start, or as soon as practical.
+> Tell your manager and People Operations at least 30 days before the expected start date
+? Can I come back part time after having a baby?
+@ hr-02#4 | us | medium
+= Yes, for the first 2 weeks you may work 60 percent hours at full pay.
+> 60 percent hours at full pay for the first 2 weeks
+? Is there somewhere private to pump at the Columbus office?
+@ hr-02#4 | us | medium | paraphrase
+= Yes. Every site has lactation rooms, which can be booked in Workbench.
+> Lactation rooms are available at every site and can be booked in Workbench
+? My father is seriously ill and I need to look after him. What leave can I take?
+@ hr-02#5 | us | medium | sensitive,multi_part
+= Up to 10 paid days per year, plus unpaid family care leave of up to 12 weeks after 12 months of service. A care provider's note is needed beyond 5 consecutive days.
+> up to 10 paid days per year to care for a seriously ill spouse, partner, child or parent
+> Unpaid family care leave of up to 12 weeks is available after 12 months of service
+> care provider's note is required for absences longer than 5 consecutive days
+? Do I lose my health insurance while on parental leave?
+@ hr-02#4 | us | easy
+= No. Benefits continue without interruption during parental leave.
+> Benefits continue without interruption during parental leave
+? Does a public holiday during my parental leave add an extra day?
+@ hr-02#2 | us | medium
+= No. Company holidays during parental leave do not extend the leave.
+> do not extend the leave
+? When does my health insurance start? I joined on June 10.
+@ hr-03#1 | us | medium | inference
+= July 1. Coverage starts on the first day of the month after the hire date.
+> first day of the month after the hire date
+? How long do new hires have to sign up for benefits?
+@ hr-03#1 | newhire | easy
+= 30 days from the hire date.
+> enroll within 30 days of their hire date
+? when is open enrollment
+@ hr-03#1 | us | easy | informal
+= November 1 to November 15 each year.
+> runs from November 1 to November 15
+? I got married last weekend, can I add my spouse to my insurance now or do I wait?
+@ hr-03#1 | us | medium
+= You can do it now. Marriage is a qualifying life event that opens a 30-day window to change elections.
+> qualifying life event, such as marriage or birth, opens a 30-day window
+? What's the difference between the two medical plans?
+@ hr-03#2 | us | hard | comparison
+= Choice PPO has a 750 dollar individual deductible and an 80 percent premium contribution. Saver HDHP has an 1,800 dollar deductible, a 95 percent contribution and 600 dollars a year into an HSA.
+> Choice PPO has a 750 dollar individual deductible and the company pays 80 percent
+> Saver HDHP has a 1,800 dollar individual deductible and the company pays 95 percent
+> contributes 600 dollars per year to the health savings account
+? Does the company put money in my HSA?
+@ hr-03#2 | us | medium
+= Yes, 600 dollars per year for Saver HDHP members.
+> contributes 600 dollars per year to the health savings account of each Saver HDHP member
+? My daughter turns 24 this year. Can she stay on my plan?
+@ hr-03#2 | us | medium | inference
+= Yes. Dependents can be covered up to age 26.
+> Dependents can be covered up to age 26
+? 401k match??
+@ hr-03#3 | us | easy | informal
+= The company matches 100 percent of contributions up to 4 percent of base pay.
+> matches 100 percent of 401(k) contributions up to 4 percent of base pay
+? If I leave after 18 months do I keep the 401k match?
+@ hr-03#3 | us | hard | inference
+= Not fully vested. Company match contributions vest fully after 2 years of service, so check the plan for any earlier entitlement.
+> vest fully after 2 years of service
+? When can I start contributing to the 401(k)?
+@ hr-03#3 | newhire | easy
+= After 60 days of employment.
+> after 60 days of employment
+? What medical cover do Hyderabad employees have and can I include my parents?
+@ hr-03#4 | india | medium | regional,multi_part
+= 800,000 rupees per family per year, covering the employee, spouse, up to two children and two parents.
+> 800,000 rupees per family per year
+> employee, spouse, up to two children and two parents
+? Is PF deducted for India staff?
+@ hr-03#3 | india | medium | regional
+= Yes. India employees are enrolled in the Provident Fund at the statutory rate.
+> enrolled in the Provident Fund at the statutory rate
+? Does the company offer any counseling?
+@ hr-03#5 | us | easy | multi_part
+= Yes. The Employee Assistance Program gives 8 free confidential sessions per issue per year and is available 24 hours a day at extension 4357.
+> 8 free confidential counseling sessions per issue per year
+> available 24 hours a day at extension 4357
+? will the company pay for my gym membership
+@ hr-03#5 | us | medium | informal,multi_part
+= Yes, up to 300 dollars per calendar year. Claim in Workbench with a receipt within 60 days of purchase.
+> up to 300 dollars per calendar year for gym or fitness costs
+> with a receipt within 60 days of purchase
+? How much life insurance do I have through work?
+@ hr-03#6 | us | easy
+= Basic life insurance equal to 2 times annual base salary, at no cost.
+> 2 times annual base salary at no cost
+? I'm having surgery and will be out for 6 weeks. Is any of that paid?
+@ hr-03#6,hr-08#1 | us | hard | multi_doc,inference
+= Short-term disability pays 60 percent of base pay for up to 12 weeks after a 7-day waiting period. You also have 8 paid sick days a year, which can be used for medical reasons.
+> 60 percent of base pay for up to 12 weeks after a 7-day waiting period
+> 8 paid sick days per calendar year
+? How many days a week do I have to be in the office?
+@ hr-04#1 | us | medium | stale_trap
+= At least 2 days per week for hybrid employees, including the team's anchor day.
+> at least 2 days per week
+~ 3 days
+? Is Tuesday still the company anchor day?
+@ hr-04#1 | us | hard | stale_trap
+= No. Under the current policy each team chooses its own anchor day.
+> Teams choose their own anchor day
+~ Tuesday is the company-wide anchor day
+? someone told me its 3 days in office, is that right
+@ hr-04#1 | us | hard | stale_trap,false_premise
+= No, that was the 2024 policy. The current policy is at least 2 days per week.
+> at least 2 days per week
+> This version replaces the 2024 policy in full
+? Can warehouse supervisors work from home sometimes?
+@ hr-04#1 | warehouse | medium
+= No. Warehouse and facilities roles are fully on site and not eligible for hybrid work.
+> fully on site and are not eligible for hybrid work
+? Who has to approve me going fully remote?
+@ hr-04#2 | us | medium | stale_trap
+= Your department vice president and People Operations, after 6 months of service.
+> approval from the department vice president and People Operations
+> complete 6 months of service
+~ line manager
+? Once I'm approved as remote is that permanent?
+@ hr-04#2 | remote | easy
+= No. Remote arrangements are reviewed every 12 months.
+> reviewed every 12 months
+? I want to work from my parents' place in another state for a month, is that allowed?
+@ hr-04#3 | us | hard | stale_trap,inference
+= You can work from another state or country for up to 20 business days per calendar year. A month is roughly that limit, so count the business days.
+> up to 20 business days per calendar year
+~ 10 business days
+? Can I work from Portugal for two weeks?
+@ hr-04#3 | us | medium | multi_part
+= Yes with approval from People Operations and IT Security at least 15 business days before travel. The yearly limit is 20 business days and laptops cannot go to restricted countries.
+> up to 20 business days per calendar year
+> approval from People Operations and IT Security at least 15 business days before travel
+? Is there money for a home office setup?
+@ hr-04#4 | us | medium | stale_trap,multi_part
+= A one-time stipend of 500 dollars, or 30,000 rupees in India, claimed within 90 days of hire or role change.
+> stipend of 500 dollars, or 30,000 rupees in India
+> within 90 days of the hire date or role change
+~ 300 dollars
+? does fernhollow pay my internet bill if im remote
+@ hr-04#4 | remote | easy | informal
+= Fully remote employees receive 50 dollars per month towards internet costs.
+> 50 dollars per month towards internet costs
+? What are core hours?
+@ hr-04#5 | us | easy
+= 10:00 to 15:00 in your local time zone.
+> 10:00 to 15:00 in the employee's local time zone
+? Do I need to answer Slack messages at 9pm?
+@ hr-04#5 | us | medium
+= No. Outside core hours you are not expected to answer until the next working day.
+> not expected to answer messages until the next working day
+? When are performance reviews?
+@ hr-05#1 | us | easy
+= Twice a year, in June and December.
+> twice a year, in June and December
+? self assesment deadline?
+@ hr-05#1 | us | easy | informal,typo
+= The 10th of the review month (June or December).
+> due by the 10th of the review month
+? I joined on November 3. Will I get a December review?
+@ hr-05#1 | newhire | hard | inference
+= No. Employees who joined less than 90 days before the review month are skipped for that cycle.
+> less than 90 days before the review month are skipped
+? What do the rating levels mean, how many are there?
+@ hr-05#1 | us | easy
+= There are four: Below, Developing, Strong and Exceptional. The policy does not define each one further.
+> four-point scale: Below, Developing, Strong and Exceptional
+? When do raises kick in?
+@ hr-05#2 | us | easy | paraphrase
+= Merit increases take effect on March 1 each year.
+> Merit increases take effect on March 1
+? I'm resigning in mid March, will I still get my bonus?
+@ hr-05#2 | us | hard | inference
+= Only if you are still employed on the payout date, which is the last March payroll.
+> paid with the last March payroll
+> must be employed on the payout date
+? I started October 20. Bonus this year?
+@ hr-05#2 | newhire | medium | inference
+= No. Employees who joined after October 1 are not eligible for that year's bonus.
+> joined after October 1 are not eligible for that year's bonus
+? How long before I can be promoted?
+@ hr-05#3 | us | medium
+= Normally 12 months in your current role. Promotions are considered in the June and December cycles.
+> normally need 12 months in their current role
+> considered in the June and December cycles
+? What day do we get paid?
+@ hr-05#4 | unspecified | medium | regional
+= US employees are paid every two weeks on Friday. India employees are paid on the last working day of the month.
+> paid every two weeks on Friday
+> paid on the last working day of the month
+? I need to change my bank account for payroll, how late can I leave it?
+@ hr-05#4 | us | medium
+= Change it in Workbench at least 5 business days before payday.
+> in Workbench at least 5 business days before payday
+? My paycheck is short. What do I do?
+@ hr-05#4 | us | medium | multi_part
+= Report it to payroll@fernhollow.example. Confirmed errors are corrected within 3 business days.
+> Report payroll errors to payroll@fernhollow.example
+> corrected within 3 business days
+? How long does a PIP last?
+@ hr-05#5 | us | easy | sensitive
+= Normally 60 days, with a manager check-in every week.
+> normally lasts 60 days
+> check-in with their manager every week
+? Can I move to a different team while I'm on a PIP?
+@ hr-05#5 | us | medium | sensitive
+= No, not until the plan ends.
+> cannot transfer to another team until it ends
+? Do I get time and a half after 40 hours?
+@ hr-05#6 | warehouse | easy
+= Yes, non-exempt US employees are paid 1.5 times the regular rate over 40 hours in a workweek.
+> 1.5 times their regular rate for hours over 40 in a workweek
+? i stayed late and nobody approved it, will i still get paid overtime
+@ hr-05#6 | warehouse | hard | informal
+= Yes. Unapproved overtime is still paid, but overtime must be approved beforehand and it may lead to a conversation with your supervisor.
+> Unapproved overtime is still paid
+> approved by a supervisor before it is worked
+? How much can I spend on courses?
+@ hr-06#1 | us | easy
+= 1,200 dollars per calendar year, or 60,000 rupees in India, with manager approval before purchase.
+> 1,200 dollars per calendar year, or 60,000 rupees in India
+> Manager approval is required before purchase
+? Will the company help pay for my master's degree?
+@ hr-06#2 | us | medium | multi_part
+= Yes, up to 5,250 dollars per calendar year for accredited programs, after 12 months of service and with a grade of B or better.
+> up to 5,250 dollars per calendar year for accredited degree programs
+> 12 months of service before they apply
+> grade of B or better
+? If I leave do I have to pay back tuition?
+@ hr-06#2 | us | medium
+= Yes, in full, if you leave within 12 months of a tuition payment.
+> leave within 12 months of a tuition payment must repay it in full
+? I failed my AWS cert. Will they pay for a retake?
+@ hr-06#3 | us | hard
+= Only if your first score was within 10 percent of the pass mark.
+> only if the first score was within 10 percent of the pass mark
+? do i get study time for a certification
+@ hr-06#3 | us | easy | informal
+= Yes, 1 paid study day per certification exam.
+> 1 paid study day per certification exam
+? I want to apply for a job on another team. Do I need to tell my manager?
+@ hr-06#4 | us | medium | multi_part
+= Yes, before the first interview. You also need 12 months in your current role.
+> tell their manager before the first interview
+> after 12 months in their current role
+? How do I get a mentor?
+@ hr-06#5 | us | easy
+= Apply to the mentoring program, which opens every January and July. Pairs meet at least monthly for 6 months.
+> opens for applications every January and July
+> at least once a month for 6 months
+? When does my I-9 need to be done?
+@ hr-07#1 | newhire | easy
+= Within 3 business days of your start date.
+> I-9 form within 3 business days of their start date
+? Just started Monday, what training do I have to do and by when?
+@ hr-07#1 | newhire | medium
+= Mandatory training must be completed within 30 days of your start date.
+> Mandatory training must be completed within 30 days of the start date
+? How long is probation?
+@ hr-07#2 | unspecified | medium | regional,paraphrase
+= The introductory period is 90 days in the US and 6 months in India.
+> 90 days in the US and 6 months in India
+? Can I take vacation during my first 90 days?
+@ hr-07#2 | newhire | easy
+= Yes, PTO can be used during the introductory period as it accrues.
+> PTO can be used during the introductory period as it accrues
+? how much notice do i have to give if i quit
+@ hr-07#3 | unspecified | medium | regional,informal
+= US employees are asked for 2 weeks. India employees must give 60 days, or 30 days during the introductory period.
+> asked to give 2 weeks of notice
+> 60 days of notice, or 30 days during the introductory period
+? When do I get my last paycheck after I leave?
+@ hr-07#4 | us | easy
+= On the next regular payday after your last day.
+> next regular payday after the last day
+? I'm remote and leaving next week, how do I send back my laptop?
+@ hr-07#4 | remote | medium | multi_part
+= A prepaid shipping label is provided. Return equipment within 5 business days of your last day.
+> prepaid shipping label is provided to remote employees
+> returned within 5 business days of the last day
+? My landlord needs an employment verification. What will HR confirm?
+@ hr-07#5 | us | medium | paraphrase
+= People Operations confirms only job title and dates of employment.
+> confirms only job title and dates of employment
+? Can someone who left last year come back?
+@ hr-07#5 | manager | medium
+= Yes, if they left in good standing and at least 6 months have passed.
+> left in good standing may be rehired after 6 months
+? How much is the referral bonus and when do I get it?
+@ hr-07#6 | us | easy | multi_part
+= 2,000 dollars, or 75,000 rupees in India, paid after the new hire completes 90 days.
+> 2,000 dollars, or 75,000 rupees in India
+> after the new hire completes 90 days
+? I referred someone to my own team where I'm the hiring manager. Do I get the bonus?
+@ hr-07#6 | manager | medium
+= No. Hiring managers cannot receive a referral bonus for roles on their own team.
+> cannot receive a referral bonus for roles on their own team
+? How many sick days do I have?
+@ hr-08#1 | unspecified | medium | regional
+= 8 paid sick days per calendar year in the US and 12 in India.
+> 8 paid sick days per calendar year
+> 12 paid sick days per calendar year
+? Can I use a sick day for a therapy appointment?
+@ hr-08#1 | us | medium | sensitive
+= Yes. Sick leave covers physical illness, mental health and medical appointments.
+> physical illness, mental health and medical appointments
+? Do I need a doctors note if im out for 2 days?
+@ hr-08#2 | us | medium | inference,typo
+= No. A doctor's note is required after 3 consecutive sick days.
+> required after 3 consecutive sick days
+? I woke up sick, who do I tell? I work in the warehouse.
+@ hr-08#2 | warehouse | medium | multi_part
+= Call the absence line at extension 4400 before your shift starts, or within 1 hour of it if that is not possible.
+> call the absence line at extension 4400
+> before the start of your shift, or within 1 hour of it
+? My manager is asking me to send him my medical note. Do I have to?
+@ hr-08#2 | us | hard | sensitive
+= No. Medical notes go to People Operations, not to your manager.
+> Send medical notes to People Operations, not to your manager
+? My grandmother passed away. How much time can I take?
+@ hr-08#3 | us | medium | sensitive
+= 5 paid days. A grandparent counts as immediate family.
+> 5 paid days for the death of an immediate family member
+> parent, sibling, grandparent and in-laws
+? My uncle died, do I get bereavement leave?
+@ hr-08#3 | us | medium | sensitive,inference
+= Yes, 2 paid days, as an uncle is not on the immediate family list.
+> 2 paid days for the death of an extended family member
+? Is there leave for a miscarriage?
+@ hr-08#3 | us | medium | sensitive,paraphrase
+= Yes. Pregnancy loss is covered by 5 paid days of bereavement leave.
+> Pregnancy loss is covered by 5 paid days
+? I got a jury summons. Do I still get paid?
+@ hr-08#4 | us | easy | multi_part
+= Yes, full pay for up to 10 business days. Upload a copy of the summons to Workbench.
+> full pay for up to 10 business days
+> jury summons must be uploaded to Workbench
+? Can I take time off to vote?
+@ hr-08#4 | us | easy
+= Yes, up to 2 hours of paid time if you cannot vote outside working hours.
+> up to 2 hours of paid time to vote if they cannot vote outside working hours
+? Do we get volunteer days?
+@ hr-08#5 | us | easy
+= Yes, 2 paid days per calendar year for a registered nonprofit.
+> 2 paid volunteer days per calendar year
+> registered nonprofit organization
+? I'm in the National Guard and got orders. What happens with my pay?
+@ hr-08#6 | us | medium | paraphrase
+= You receive the difference between military pay and base pay for up to 30 days per year.
+> difference between military pay and base pay for up to 30 days per year

@@ -1,0 +1,375 @@
+? How long does my password have to be?
+@ it-01#1 | us | easy
+= At least 14 characters.
+> at least 14 characters long
+? how often do i need to change my password
+@ it-01#1 | us | medium | informal
+= There is no schedule. Change it only after a suspected compromise.
+> do not expire on a schedule and are changed only after a suspected compromise
+? I forgot my password, help
+@ it-01#2 | us | easy
+= Reset it at reset.fernhollow.example using your registered MFA device.
+> reset.fernhollow.example using your registered MFA device
+? I'm locked out of my account. How long until it unlocks?
+@ it-01#2 | us | easy
+= 30 minutes. Accounts lock after 6 failed attempts and unlock automatically.
+> unlock automatically after 30 minutes
+? Someone from the service desk asked for my password to fix an issue. Should I give it?
+@ it-01#1 | us | medium | security
+= No. Never share a password with anyone, including the service desk.
+> Never share a password with anyone, including the service desk
+? Can I get my login codes by text message?
+@ it-01#3 | us | medium
+= No. SMS is not approved. Use Okta Verify or a hardware security key.
+> SMS codes are not an approved MFA method
+> Okta Verify app and hardware security keys
+? I work in finance. Is Okta Verify on my phone enough?
+@ it-01#3 | us | hard | inference
+= No. Finance, IT and executive users must use a hardware security key.
+> Finance, IT and executive users must use a hardware security key
+? Getting a new iPhone tomorrow, what do I do about okta?
+@ it-01#4 | us | medium | paraphrase
+= Enroll the new phone from the old one in the Okta settings page before you replace it.
+> enroll the new phone from the old one in the Okta settings page
+? lost my phone and cant log in to anything!!
+@ it-01#4,it-03#3,it-01#2 | us | hard | multi_doc,informal
+= Call the service desk at extension 4100 immediately to revoke the MFA device and ask for a temporary access code, valid for 8 hours. If the phone had work data, also report it to the security hotline at extension 4911 within 1 hour.
+> call the service desk immediately to revoke it
+> call the service desk at extension 4100
+> temporary access code from the service desk is valid for 8 hours
+> security hotline at extension 4911 within 1 hour of noticing
+? What password manager should I use?
+@ it-01#5 | us | easy
+= 1Password, which is free for every employee.
+> 1Password is the approved password manager and is free for every employee
+? Is it ok to save my work password in Chrome?
+@ it-01#5 | us | easy | paraphrase
+= No. Do not store work passwords in a browser. Use 1Password.
+> Do not store work passwords in a browser
+? Our team shares one login for a vendor portal. Where should we keep it?
+@ it-01#5 | us | medium
+= In a shared 1Password vault.
+> kept in a shared 1Password vault
+? Do I need VPN to check email from home?
+@ it-02#1 | remote | easy
+= No. Email, Workbench, Slack and Zoom do not need the VPN.
+> Email, Workbench, Slack and Zoom do not need the VPN
+? Which systems need the VPN?
+@ it-02#1 | us | easy
+= The warehouse management system, the finance system and internal file shares.
+> warehouse management system, the finance system and internal file shares
+? how do i connect to vpn
+@ it-02#2 | newhire | easy | informal,multi_part
+= Open GlobalProtect, enter vpn.fernhollow.example and sign in with Okta.
+> enter the portal address vpn.fernhollow.example and sign in with Okta
+? Why does my VPN keep dropping when I go to lunch?
+@ it-02#2 | remote | medium | inference
+= Sessions disconnect after 60 minutes of inactivity, and in any case after 12 hours.
+> after 12 hours, or after 60 minutes of inactivity
+? Can I install the VPN on my personal laptop?
+@ it-02#2,it-03#5 | us | medium | multi_doc
+= No. The VPN works only on company-managed devices, and personal computers may not be used for company systems.
+> works only on company-managed devices
+> Personal computers may not be used to access company systems
+? VPN error 4021 what is that
+@ it-02#3 | us | easy | informal
+= Your device certificate has expired. The service desk must renew it.
+> Error 4021 means the device certificate has expired, and the service desk must renew it
+? VPN not connecting. What should I try before opening a ticket?
+@ it-02#3 | us | medium | procedure
+= Check that the internet works without the VPN, restart GlobalProtect and check that Okta Verify shows the correct time. After 15 minutes, open a ticket with a screenshot.
+> confirm that the internet connection works without the VPN
+> restart GlobalProtect and check that Okta Verify shows the correct time
+> more than 15 minutes, open a ticket with a screenshot
+? What's the guest wifi password?
+@ it-02#4 | us | medium
+= It changes every Monday and is shown on lobby screens. The network is FH-Guest.
+> changes every Monday and is shown on lobby screens
+? Which wifi should I use for my personal phone at the office?
+@ it-02#4 | us | easy
+= FH-Guest.
+> Personal phones and visitors use the FH-Guest network
+? I'm at the airport, is it safe to use the wifi for work?
+@ it-02#5 | us | medium
+= A phone hotspot is preferred. If you use public Wi-Fi, connect to the VPN before opening any company system.
+> connect to the VPN before opening any company system
+> phone hotspot is preferred over public Wi-Fi
+? Mac or PC, do I get to choose?
+@ it-03#1 | newhire | easy
+= Yes, between a 14-inch MacBook Pro and a Dell Latitude 7450.
+> 14-inch MacBook Pro and a Dell Latitude 7450
+? Can I get a second monitor?
+@ it-03#1 | us | hard | ambiguous
+= Office employees can request one external monitor as standard equipment. The policy does not provide for a second external monitor.
+> one external monitor, a keyboard, a mouse and a headset
+? How long will it take for my headset to arrive?
+@ it-03#1 | us | easy
+= Standard equipment requests are fulfilled within 5 business days.
+> fulfilled within 5 business days
+? My laptop is 3 years old and slow. Can I get a new one?
+@ it-03#2 | us | medium | inference
+= Not automatically. Laptops are replaced every 4 years. Earlier replacement needs a failed hardware diagnostic or manager and IT approval.
+> Laptops are replaced every 4 years
+> failed hardware diagnostic or manager and IT approval
+? can i keep my old laptop when i get the new one
+@ it-03#2 | us | medium | informal
+= You can buy it for 150 dollars after IT wipes it.
+> buy their old laptop for 150 dollars after IT wipes it
+? My laptop was stolen from my car last night
+@ it-03#3 | us | medium | multi_part,security
+= Report it to the security hotline at extension 4911 within 1 hour of noticing, file a police report and attach it to the ticket within 3 business days.
+> security hotline at extension 4911 within 1 hour of noticing
+> police report for a stolen device and attach it to the ticket within 3 business days
+? I spilled coffee on my laptop, do I have to pay for it?
+@ it-03#3 | us | medium
+= Not the first time. Accidental damage is not charged the first time it happens.
+> not charged for accidental damage the first time
+? Can I take my cracked screen to the Apple Store?
+@ it-03#3 | us | easy | paraphrase
+= No. Do not take a damaged laptop to an outside repair shop.
+> Do not take a damaged laptop to an outside repair shop
+? My laptop is being repaired. What do I use meanwhile?
+@ it-03#4 | india | medium | multi_part
+= A loaner laptop for up to 10 business days, from the IT counter in Columbus or floor 3 in Hyderabad.
+> up to 10 business days while a repair is in progress
+> IT counter in Columbus or on floor 3 in Hyderabad
+? How do I get work email on my own phone?
+@ it-03#5 | us | easy
+= Enroll the phone in Intune, then you can use email and Slack.
+> used for email and Slack after enrolling in Intune
+? If I install Intune can IT see my photos or texts?
+@ it-03#5 | us | easy
+= No. Intune cannot see personal photos, messages or browsing history.
+> cannot see personal photos, messages or browsing history
+? When I leave will IT erase my whole phone?
+@ it-03#5 | us | medium
+= No. IT can remotely wipe only the work profile.
+> remotely wipe only the work profile on a personal phone
+? Do I qualify for a company phone?
+@ it-03#6 | us | easy
+= Yes if your role is on call or you travel more than 25 percent of the time.
+> on call or that travel more than 25 percent of the time
+? Going to London next week with my company phone. Will it work there?
+@ it-03#6 | us | medium
+= Request international roaming at least 3 business days before travel.
+> International roaming must be requested 3 business days before travel
+? Can I install VS Code myself?
+@ it-04#1 | us | easy
+= Yes, it is pre-approved in the Self Service app and needs no ticket.
+> installed from the Self Service app without a ticket
+> Figma viewer and Visual Studio Code
+? How do I get software that isn't in Self Service?
+@ it-04#2 | us | medium | multi_part
+= Request it in the IT portal under Software Request. It needs manager approval and a security review, which takes 10 business days.
+> IT portal under Software Request
+> needs manager approval and a security review
+> takes 10 business days
+? We need a new survey tool that collects employee data. How long will approval take?
+@ it-04#2 | manager | hard | inference,derived_number
+= About 15 business days of review: 10 for security plus an additional 5 for privacy.
+> standard security review takes 10 business days
+> additional privacy review of 5 business days
+? Who signs off on a $900 a year licence?
+@ it-04#3 | us | medium | inference
+= The department head, because it costs more than 500 dollars per year.
+> more than 500 dollars per year need department head approval
+? why did my tableau licence disappear
+@ it-04#3 | us | hard | informal,inference
+= Probably because it was unused. Licences unused for 60 days are reclaimed. Tableau Creator may have a waiting list.
+> unused for 60 days are reclaimed
+? I need admin rights on my laptop to install a driver
+@ it-04#4 | us | medium
+= Request temporary administrator rights for up to 4 hours through the Self Service app.
+> up to 4 hours through the Self Service app
+? Can I have permanent admin access as a developer?
+@ it-04#4 | us | medium
+= Only with IT Security approval, and it is reviewed every 6 months.
+> approval from IT Security and are reviewed every 6 months
+? Can I use TeamViewer to help a colleague?
+@ it-04#5 | us | easy
+= No. Remote control tools such as TeamViewer are prohibited.
+> remote control tools such as TeamViewer are prohibited
+? Is NordVPN allowed on my work laptop?
+@ it-04#5 | us | medium | paraphrase
+= No. Personal VPN tools are prohibited.
+> personal VPN tools and remote control tools
+? Can I add a grammar checker extension to my browser?
+@ it-04#5 | us | medium
+= Only if it is on the approved list in the Self Service app.
+> Browser extensions must come from the approved list
+? How long can I put off the macOS update?
+@ it-04#6 | us | medium
+= Up to 14 days from release. Critical security updates are forced after 72 hours.
+> installed within 14 days of release
+> forced after 72 hours
+? My file is 60MB and Outlook won't send it
+@ it-05#1 | us | medium | inference
+= Attachments over 25 MB must be shared as a OneDrive link.
+> larger than 25 MB must be shared as a OneDrive link
+? Can I auto forward my work mail to gmail?
+@ it-05#1 | us | easy
+= No. Automatic forwarding to external addresses is blocked.
+> Automatic forwarding to external email addresses is blocked
+? I think I got a phishing email. I haven't clicked anything. What do I do with it?
+@ it-05#1 | us | medium | security
+= Use the Report Phish button in Outlook.
+> Use the Report Phish button in Outlook
+? I can't find a Slack message from two years ago
+@ it-05#2 | us | medium | inference
+= It has been deleted. Slack messages are kept for 18 months.
+> kept for 18 months and then deleted
+? A client was in our Slack channel and now they're gone. Why?
+@ it-05#2 | us | medium | inference
+= External guests are removed after 90 days unless renewed, and they need a sponsor.
+> removed after 90 days unless renewed
+? Deleted a OneDrive file by mistake 2 weeks ago, can I get it back?
+@ it-05#3 | us | medium | inference
+= Yes. Deleted OneDrive files can be restored for 30 days.
+> can be restored for 30 days
+? The link I sent to a customer stopped working
+@ it-05#3 | us | medium | inference
+= External sharing links expire after 30 days, so send a new one.
+> External sharing links expire after 30 days
+? Can we use Dropbox to share files with a vendor?
+@ it-05#3 | us | easy
+= No. Dropbox and personal Google Drive are not approved for company files.
+> Dropbox and personal Google Drive are not approved
+? Where should team documents live, onedrive or sharepoint?
+@ it-05#3 | us | easy
+= Team files in SharePoint and individual drafts in OneDrive.
+> team files in SharePoint and individual drafts in OneDrive
+? Can I record a Zoom call without telling people?
+@ it-05#4 | us | medium
+= No. Recording is allowed only when all participants agree.
+> recorded only when all participants agree
+? I booked a room but someone else was in it when I arrived 15 minutes late
+@ it-05#4 | us | hard | inference,paraphrase
+= Rooms are released if nobody checks in within 10 minutes.
+> released if nobody checks in within 10 minutes
+? How do I set up a shared mailbox for my team?
+@ it-05#5 | manager | medium | multi_part
+= Request it in the IT portal. It is created within 2 business days and needs two named owners.
+> created within 2 business days
+> needs two named owners
+? What are the IT help desk hours?
+@ it-06#1 | unspecified | medium | regional
+= Columbus: 07:00 to 19:00 Eastern Time, Monday to Friday. Hyderabad: 09:00 to 18:00 India Standard Time, Monday to Friday.
+> 07:00 to 19:00 Eastern Time, Monday to Friday
+> 09:00 to 18:00 India Standard Time, Monday to Friday
+? how do i contact IT
+@ it-06#1 | newhire | easy | informal
+= Open a ticket at it.fernhollow.example, message the help-it Slack channel or call extension 4100.
+> Open a ticket at it.fernhollow.example, message the help-it Slack channel or call extension 4100
+? The whole warehouse system is down on a Saturday, who do I call?
+@ it-06#1,it-06#2 | warehouse | hard | inference
+= Call extension 4100. A full system outage is priority 1, which is handled outside normal hours with a response within 15 minutes.
+> call extension 4100 for priority 1 issues only
+> critical system outage, with a response within 15 minutes
+? I can't work at all because my laptop won't boot. How soon will someone respond?
+@ it-06#2 | us | medium | inference
+= Within 4 business hours. One person unable to work is priority 3.
+> one person is unable to work, with a response within 4 business hours
+? My whole team can't get into the finance system. What priority is that?
+@ it-06#2 | manager | medium
+= Priority 2, a team unable to work, with a response within 1 hour.
+> a team is unable to work, with a response within 1 hour
+? My ticket has been ignored. How do I escalate?
+@ it-06#3 | us | easy | multi_part
+= Reply to the ticket with the word ESCALATE. The duty manager responds within 2 hours.
+> reply to the ticket with the word ESCALATE
+> responds to escalations within 2 hours
+? Is there maintenance this weekend?
+@ it-06#4 | us | hard | live_data
+= Planned maintenance is on Sundays from 02:00 to 06:00 Eastern Time. Check the it-status Slack channel for a specific weekend, as I do not have live notices.
+> Sundays from 02:00 to 06:00 Eastern Time
+> it-status Slack channel at least 3 days ahead
+? printer is jammed on 2nd floor
+@ it-06#5 | us | medium | informal
+= Report printer jams to facilities at extension 4200, not the service desk.
+> Report printer jams to facilities at extension 4200
+? I printed something this morning and it's not there anymore
+@ it-06#5 | us | hard | inference
+= Print jobs wait for a badge release and unreleased jobs are deleted after 12 hours. If less time has passed, release it with your badge at the printer.
+> release print jobs with your badge
+> deleted after 12 hours
+? How do I get access to a system I don't have?
+@ it-07#1 | us | medium | multi_part
+= Request it in the IT portal under Access Request with a business reason. It needs approval from your manager and the system owner and is granted within 2 business days of approval.
+> IT portal under Access Request
+> approval from your manager and the system owner
+> within 2 business days of approval
+? Why was my finance system access request rejected?
+@ it-07#2 | us | hard | inference
+= I cannot see your request, but finance access needs completed segregation-of-duties training, which is a common requirement to check first.
+> needs completed segregation-of-duties training
+? How long can I have access to production customer data?
+@ it-07#2 | us | easy
+= 7 days per request.
+> time-limited to 7 days per request
+? I lost access to a tool I've used for years. What happened?
+@ it-07#3 | us | hard | inference
+= Possibly an access review. Access not confirmed within 14 days of the quarterly review notice is removed.
+> not confirmed within 14 days of the review notice is removed
+? I'm moving from Ops to Sales. Do I keep my old access?
+@ it-07#4 | us | medium
+= Only briefly. Access from the previous role is removed 10 business days after the transfer.
+> removed 10 business days after an internal transfer
+? What time does my account shut off on my last day?
+@ it-07#4 | us | easy
+= 17:00 local time.
+> disabled at 17:00 local time on the last working day
+? One of my reports left. Can I see their email?
+@ it-07#4 | manager | medium
+= You can request access to a former employee's mailbox for up to 30 days.
+> former employee's mailbox for up to 30 days
+? How long do contractor logins last?
+@ it-07#5 | manager | easy
+= 90 days, then the sponsor must renew them.
+> expire after 90 days and must be renewed by the sponsor
+? I lost my badge
+@ it-07#6 | us | medium | multi_part
+= Report it to facilities at extension 4200 the same day. The first replacement is free, then 15 dollars.
+> facilities at extension 4200 on the same day
+> free the first time and cost 15 dollars after that
+? Can I get into the building at 5am?
+@ it-07#6 | us | medium | inference
+= Only with manager approval, which is needed for badge access outside 06:00 to 22:00.
+> outside 06:00 to 22:00 needs manager approval
+? Can I use ChatGPT for work?
+@ it-08#1 | us | medium | paraphrase
+= Not with a personal account. Approved tools are Claude for Work, GitHub Copilot and the Fernhollow Knowledge Assistant.
+> Claude for Work, GitHub Copilot and the Fernhollow Knowledge Assistant
+> Personal accounts on public AI services may not be used
+? Can I paste a customer contract into Claude for Work to summarize it?
+@ it-08#2,po-03#1 | us | hard | multi_doc,inference
+= Yes. Customer contracts are Confidential, and Confidential data may be used in Claude for Work only.
+> Customer contracts and pricing are Confidential
+> Confidential data may be used only in Claude for Work
+? Can I put employee social security numbers in an AI tool to clean up a spreadsheet?
+@ it-08#2,po-03#1 | us | hard | multi_doc,security
+= No. Social security numbers are Restricted and Restricted data may never be entered into any AI tool.
+> Restricted data may never be entered into any AI tool
+> Social security numbers, health records, bank details and passwords are Restricted
+? Can I use AI to screen resumes and pick who to reject?
+@ it-08#3 | manager | medium | inference
+= No. AI tools may not make hiring decisions.
+> may not make hiring, firing, pay or disciplinary decisions
+? Can I send a customer an email that AI wrote?
+@ it-08#3 | us | medium | multi_part
+= Yes if a person reviews it first, and tell the reader when the content was mainly written by AI.
+> A person must review AI output before it is sent to a customer
+> Tell the reader when customer-facing content was mainly written by AI
+? How do I get a new AI tool approved?
+@ it-08#4 | us | medium | multi_part
+= Submit it to the AI review board at least 10 business days before its meeting on the first Wednesday of the month.
+> first Wednesday of each month
+> at least 10 business days before the meeting
+? There's an Otter bot in my meeting, is that ok?
+@ it-08#5 | us | medium | paraphrase
+= No. Third-party meeting bots must be removed. Only the Zoom AI Companion may take notes.
+> Third-party meeting bots must be removed from calls
+> Only the Zoom AI Companion may be used
+? Printer says low toner, do I order more?
+@ it-09#1 | us | medium | third_party
+= No. Toner is reordered automatically at 15 percent, and spares are in the supply cabinet beside each print station.
+> reordered automatically when a printer reaches 15 percent

@@ -1,0 +1,26 @@
+# Which models the assistant uses. A client changes models here, not in code.
+# Any id from https://openrouter.ai/models works, if it supports structured outputs.
+
+default = "anthropic/claude-opus-5.6"
+
+# Compared with each other on the same queries.
+candidates = [
+  "anthropic/claude-opus-5.6",
+  "anthropic/claude-sonnet-5.6",
+  "anthropic/claude-haiku-5.5",
+  "openai/gpt-6.2-sol-pro",
+  "meta-llama/llama-4-maverick", # open weights, so a client could host it privately
+]
+
+# Scores the answers. It comes from a vendor with no model in the list above, so it never grades its own family.
+judge = "google/gemini-4-carbon"
+
+# Used through the Claude API if OpenRouter is unavailable.
+fallback = "claude-opus-5-6"
+
+# Sent with every OpenRouter request. OpenRouter's own defaults are looser than this.
+[routing]
+data_collection = "deny"   # default is "allow"
+zdr = true                 # only providers that keep no data
+require_parameters = true  # only providers that support the answer format we need
+allow_fallbacks = false    # do not switch provider within a run, so results can be compared

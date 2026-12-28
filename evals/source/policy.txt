@@ -1,0 +1,333 @@
+? When do I have to sign the code of conduct?
+@ po-01#1 | us | medium | multi_part
+= By January 31 each year. New hires within 10 business days of starting.
+> by January 31 each year
+> within 10 business days of their start date
+? A vendor sent me a $50 gift basket, can I keep it?
+@ po-01#2 | us | medium | inference
+= Yes, if gifts from that source stay within 75 dollars for the calendar year.
+> up to 75 dollars per source per calendar year
+? A supplier gave me a $25 Amazon gift card. That's under the limit right?
+@ po-01#2 | us | hard | false_premise
+= You cannot keep it. Cash and gift cards may never be accepted, whatever the amount.
+> Cash and gift cards may never be accepted, whatever the amount
+? Can I refuse a gift if it would insult the client? It's worth about $200.
+@ po-01#2 | us | hard
+= If declining would cause offense, accept it and hand it to Compliance. It is above the 75 dollar limit.
+> handed to Compliance if declining would cause offense
+? can a vendor buy me lunch
+@ po-01#2 | us | easy | informal
+= Yes, when a business purpose is recorded.
+> Business meals with vendors are allowed when a business purpose is recorded
+? Can we give a customs officer tickets to a game?
+@ po-01#2 | us | hard | inference
+= No, not without written approval from Legal. A customs officer is a government official.
+> government officials are prohibited without written approval from Legal
+? I own some shares in one of our customers. Do I need to tell anyone?
+@ po-01#3 | us | medium | multi_part
+= Yes if it is more than 1 percent. Disclose it in Workbench within 10 business days.
+> financial interest of more than 1 percent in a competitor, customer or vendor
+> in Workbench within 10 business days
+? My brother just got hired onto my team. Is that a problem?
+@ po-01#3 | manager | medium | inference
+= Yes if you would supervise him. Employees may not supervise a family member.
+> may not supervise a family member or romantic partner
+? I'm dating someone who reports to me
+@ po-01#3 | manager | hard | sensitive
+= You may not supervise a romantic partner. Disclose the conflict in Workbench within 10 business days.
+> may not supervise a family member or romantic partner
+> within 10 business days of the conflict arising
+? Can I have a side job on weekends?
+@ po-01#4 | us | medium | multi_part
+= Yes with written approval from your manager and Compliance, but not for a competitor or vendor.
+> written approval from your manager and Compliance
+> for a competitor or a vendor is not allowed
+? Can I use my work laptop for my freelance design work?
+@ po-01#4 | us | easy
+= No. Company equipment may not be used for outside work.
+> Company equipment may not be used for outside work
+? Can I volunteer for a political campaign?
+@ po-01#5 | us | easy
+= Yes, in your own time and not on behalf of the company.
+> in their own time and not on behalf of the company
+? Where do I book flights?
+@ po-02#1 | us | easy
+= In Navan, which is used for all flights, hotels and rail.
+> Book all flights, hotels and rail in Navan
+? how early should i book a flight to london
+@ po-02#1 | us | medium | informal,inference
+= At least 21 days ahead for international flights.
+> international flights at least 21 days ahead
+? Can I fly premium economy to Hyderabad? The flight is 16 hours.
+@ po-02#1 | us | medium | inference
+= Yes. Premium economy is allowed for flights longer than 8 hours.
+> premium economy is allowed for flights longer than 8 hours
+? Who approves business class?
+@ po-02#1 | us | easy
+= The chief financial officer.
+> Business class needs chief financial officer approval
+? My trip will be about $3,100 total. Do I need approval?
+@ po-02#1 | us | medium | inference
+= Yes, vice president approval, because it is over 2,500 dollars.
+> more than 2,500 dollars need vice president approval
+? What's the hotel cap for New York?
+@ po-02#2 | us | easy
+= 300 dollars per night.
+> 300 dollars in New York, San Francisco, Boston and London
+? Hotel budget in Chicago?
+@ po-02#2 | us | medium | inference
+= 220 dollars per night. Chicago is not on the higher-limit list.
+> 220 dollars per night
+? I am travelling to Mumbai, what is the hotel limit?
+@ po-02#2 | india | easy | regional
+= 9,000 rupees per night.
+> 9,000 rupees per night
+? How much can I spend on food when travelling?
+@ po-02#3 | us | easy
+= 75 dollars a day for domestic travel and 95 dollars a day for international.
+> 75 dollars for domestic travel and 95 dollars for international travel
+? Can I expense a beer with dinner?
+@ po-02#3 | us | medium
+= No, except at an approved client event.
+> Alcohol is not reimbursed except at approved client events
+? I'm expensing a team lunch, what do I need to include?
+@ po-02#3,po-02#5 | manager | medium | multi_part
+= The names of everyone who attended, plus a receipt if it is over 25 dollars.
+> names of everyone who attended
+> receipt is required for every expense over 25 dollars
+? mileage rate?
+@ po-02#4 | us | easy | informal
+= 0.70 dollars per mile for personal car use.
+> 0.70 dollars per mile
+? Can I claim mileage for driving to the office?
+@ po-02#4 | us | medium
+= No. Commuting between home and the regular office is not reimbursed.
+> Commuting between home and the regular office is not reimbursed
+? Should I take the rental car insurance?
+@ po-02#4 | us | medium
+= Yes, the company insurance must be selected. Cars are limited to mid-size.
+> limited to mid-size, and the company insurance must be selected
+? How long do I have to submit expenses?
+@ po-02#5 | us | hard | nuance
+= Submit within 30 days of purchase. After 60 days they are not reimbursed.
+> within 30 days of the purchase
+> after 60 days are not reimbursed
+? I lost my receipt for a $60 cab. What now?
+@ po-02#5 | us | medium
+= Sign a missing receipt declaration. You are limited to two per calendar year.
+> signed declaration, limited to two per calendar year
+? When will I be paid back for my expenses?
+@ po-02#5 | us | easy
+= Within 10 business days of approval.
+> Approved expenses are paid within 10 business days
+? I bought a coffee for $6, do I need a receipt?
+@ po-02#5 | us | medium | inference
+= No. Receipts are required only over 25 dollars.
+> receipt is required for every expense over 25 dollars
+? Can I get a corporate card?
+@ po-02#6 | us | easy
+= Yes, if you travel at least once per quarter.
+> travel at least once per quarter
+? oops I used my company card for personal groceries
+@ po-02#6 | us | medium | informal
+= Personal purchases are prohibited. Repay it within 5 business days.
+> prohibited and must be repaid within 5 business days
+? What are the data classification levels?
+@ po-03#1 | us | easy
+= Public, Internal, Confidential and Restricted.
+> Public, Internal, Confidential or Restricted
+? A document has no label. How should I treat it?
+@ po-03#1 | us | easy
+= As Internal, the default level.
+> Internal is the default level when a document has no label
+? Is customer pricing confidential?
+@ po-03#1 | us | easy
+= Yes. Customer contracts and pricing are Confidential.
+> Customer contracts and pricing are Confidential
+? Can I email someone's bank details to payroll?
+@ po-03#1,po-03#2 | us | hard | multi_section,security
+= No. Bank details are Restricted and may never be sent by email or Slack.
+> bank details and passwords are Restricted
+> may never be sent by email or Slack
+? Can I share our pricing with a prospective partner?
+@ po-03#1,po-03#2 | us | hard | multi_section
+= Only under a signed non-disclosure agreement, because pricing is Confidential.
+> only under a signed non-disclosure agreement
+> Customer contracts and pricing are Confidential
+? A former customer emailed asking us to delete all their data. What do I do?
+@ po-03#3 | us | medium | multi_part
+= Forward it to privacy@fernhollow.example within 1 business day and do not reply to the person yourself.
+> privacy@fernhollow.example within 1 business day
+> Do not reply to the person yourself
+? How long do we keep shipment records?
+@ po-03#4 | us | easy
+= 7 years.
+> kept for 7 years
+? How long do you keep resumes of people we didn't hire?
+@ po-03#4 | manager | medium | paraphrase
+= 12 months, then they are deleted.
+> unsuccessful job candidates are deleted after 12 months
+? Can I see my own HR file?
+@ po-03#5 | us | easy | multi_part
+= Yes. Ask People Operations. Copies are provided within 10 business days.
+> ask People Operations for a copy of their own personnel file
+> provided within 10 business days
+? My USB stick isn't working on my laptop
+@ po-03#6 | us | medium | inference
+= USB storage is blocked. An exception needs IT Security approval and an encrypted drive supplied by IT.
+> USB storage is blocked on company laptops
+> approval from IT Security and an encrypted drive supplied by IT
+? I clicked a link in a weird email and entered my password. What do I do??
+@ po-04#3,po-04#2 | us | hard | procedure,security
+= Disconnect from the network but do not turn the device off, call the security hotline at extension 4911, change your password from a different device and keep the message as evidence.
+> Disconnect the device from the network but do not turn it off
+> Call the security hotline, then change your password from a different device
+> Do not delete the message
+> security hotline at extension 4911
+? Who do I call about a security incident at 2am?
+@ po-04#2 | us | easy
+= The security hotline at extension 4911, answered 24 hours a day.
+> security hotline at extension 4911, which is answered 24 hours a day
+? How quickly must I report a security issue?
+@ po-04#2 | us | easy
+= Within 1 hour of discovery.
+> within 1 hour of discovery
+? I sent a customer's data to the wrong person by email. Should I recall it?
+@ po-04#4,po-04#2 | us | hard | procedure,security
+= Not before reporting it. Call the security hotline at extension 4911 and say what was sent, to whom and when.
+> Do not try to recall the message before reporting it
+> what was sent, to whom and when
+> Call the security hotline at extension 4911
+? Will I get in trouble if I report my own mistake?
+@ po-04#5 | us | medium | sensitive
+= No, not for the mistake, if you report it promptly and honestly. Hiding an incident is a breach of the Code of Conduct.
+> not disciplined for the mistake
+> Hiding an incident is a breach of the Code of Conduct
+? What happens if I don't do my security training?
+@ po-04#6 | us | medium
+= Your account is suspended once it is more than 30 days overdue. Training is due every 12 months.
+> suspended if the training is more than 30 days overdue
+? I failed a phishing test twice this year. What happens?
+@ po-04#6 | us | easy
+= You take an extra 30-minute course.
+> extra 30-minute course
+? How do I report harassment without giving my name?
+@ po-05#2 | us | medium | sensitive
+= Call the Speak Up line at 1-800-555-0142, open 24 hours a day. Reports can be anonymous.
+> 1-800-555-0142 and is open 24 hours a day
+> can be anonymous
+? How long does an HR investigation take?
+@ po-05#3 | us | easy
+= Normally within 30 days. Compliance acknowledges reports within 2 business days.
+> normally finish within 30 days
+? Can I be fired for reporting my coworker?
+@ po-05#4 | us | medium | sensitive
+= No. Retaliation against anyone who raises a concern in good faith is prohibited.
+> Retaliation against anyone who raises a concern in good faith is prohibited
+? One of my team members told me she's being harassed but asked me to keep it quiet. What do I do?
+@ po-05#5 | manager | hard | sensitive
+= You must report it to HR within 24 hours and not investigate it yourself. You cannot keep it confidential from HR.
+> report it to HR within 24 hours
+> must not investigate the matter themselves
+? How do I ask for a standing desk for my back condition?
+@ po-05#6 | us | hard | paraphrase
+= Request a disability accommodation through your HR partner. People Operations replies within 5 business days.
+> accommodation through your HR partner
+> replies to accommodation requests within 5 business days
+? I need prayer time during my shift
+@ po-05#6 | warehouse | hard | paraphrase,sensitive
+= Request a religious accommodation through your HR partner. People Operations replies within 5 business days.
+> disability or religious accommodation through your HR partner
+? I hurt my back lifting a box but its not that bad, do i need to report it
+@ po-06#2 | warehouse | medium | informal
+= Yes. Report every work injury to your supervisor immediately and no later than the end of the shift.
+> Report every work injury to your supervisor immediately and no later than the end of the shift
+? A pallet almost fell on someone. Nobody was hurt. Report it?
+@ po-06#2 | warehouse | medium | paraphrase
+= Yes. Near misses are reported on the incident form.
+> Near misses are also reported on the incident form
+? Does the company pay for safety shoes?
+@ po-06#3 | warehouse | easy
+= Yes, up to 120 dollars per year.
+> safety shoes up to 120 dollars per year
+? Can I listen to music on one earbud while picking?
+@ po-06#3 | warehouse | medium
+= No. Headphones and earbuds are not allowed on the warehouse floor.
+> Headphones and earbuds are not allowed on the warehouse floor
+? What do I have to wear on the floor?
+@ po-06#3 | warehouse | easy
+= Safety shoes and a high-visibility vest.
+> Safety shoes and high-visibility vests are mandatory
+? my forklift cert is from 4 years ago, still good?
+@ po-06#4 | warehouse | medium | inference,informal
+= No. Certification is renewed every 3 years, and only certified operators may drive.
+> certification is renewed every 3 years
+? How heavy is too heavy to lift alone?
+@ po-06#4 | warehouse | easy
+= Over 50 pounds, use a team lift or equipment.
+> loads over 50 pounds
+? Can I bring my 12 year old to see the warehouse?
+@ po-06#5 | warehouse | medium | inference
+= Not onto the floor. Children under 16 are not allowed on the warehouse floor.
+> Children under 16 are not allowed on the warehouse floor
+? I'm on a new medication that makes me drowsy and I drive a forklift
+@ po-06#6 | warehouse | hard | sensitive
+= Tell your supervisor before working, because the medicine could affect safe work.
+> Tell your supervisor if prescription medicine could affect safe work
+? It's snowing hard, how will I know if the site is closed and do I get paid?
+@ po-06#7 | warehouse | medium | multi_part
+= Closures are announced by text message by 05:30 local time. Employees scheduled at a closed site are paid for their scheduled shift.
+> by text message by 05:30 local time
+> paid for their scheduled shift
+? Can I post a photo of our new warehouse on LinkedIn?
+@ po-07#1 | us | medium
+= Only with approval from the site director before posting.
+> approval from the site director before posting
+? A reporter called me about the layoffs rumor. What should I say?
+@ po-07#2 | us | medium | sensitive
+= Do not comment. Send the request to press@fernhollow.example.
+> press@fernhollow.example and do not comment
+? I've been invited to speak at a conference. What approvals do I need?
+@ po-07#3 | us | medium | multi_part
+= Approval from your manager and Communications at least 15 business days before, and slides submitted 5 business days before.
+> your manager and Communications at least 15 business days before the event
+> Slides must be submitted for review 5 business days before the event
+? They're offering me $500 to speak. Can I keep it?
+@ po-07#3 | us | medium
+= No. Speaking fees must be declined or donated to charity.
+> must be declined or donated to charity
+? A vendor wants to put our logo on their website
+@ po-07#4 | us | easy
+= They need written approval from Communications.
+> without written approval from Communications
+? What's my approval limit as a manager?
+@ po-08#1 | manager | easy
+= 5,000 dollars.
+> Managers can approve purchases up to 5,000 dollars
+? Who can approve a $60k purchase and what do I need to have ready?
+@ po-08#1,po-08#2,po-08#3 | manager | hard | multi_section
+= A vice president. You need three written quotes and a purchase order before work starts.
+> Vice presidents can approve purchases up to 100,000 dollars
+> over 10,000 dollars need three written quotes
+> every purchase over 1,000 dollars before the work starts
+? Can I split a $7,000 order into two so I can approve it myself?
+@ po-08#1 | manager | medium | inference
+= No. Splitting a purchase to stay under a limit is prohibited. A director can approve up to 25,000 dollars.
+> Splitting a purchase to stay under a limit is prohibited
+? Do I need a PO for a $1,500 purchase?
+@ po-08#3 | us | easy | inference
+= Yes, before the work starts, because it is over 1,000 dollars.
+> required for every purchase over 1,000 dollars
+? How long does it take to set up a new vendor and what forms do they fill in?
+@ po-08#4 | us | medium | multi_part
+= About 10 business days. They complete the onboarding form, a tax form and a security questionnaire.
+> takes 10 business days on average
+> onboarding form, a tax form and a security questionnaire
+? Can I sign the contract with our new supplier?
+@ po-08#5 | manager | medium
+= Only directors and above may sign. Legal must review contracts over 25,000 dollars.
+> Only directors and above may sign contracts
+? A vendor emailed saying their bank details changed. Can I update them?
+@ po-08#6 | us | hard | security
+= Not from the email alone. Confirm by phone using a number already on file.
+> confirmed by phone using a number already on file
