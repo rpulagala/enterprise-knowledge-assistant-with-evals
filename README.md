@@ -57,3 +57,9 @@ Fernhollow Logistics is a fictional company, and all of its policies are invente
 They are not legal or HR advice.
 The 300 queries are synthetic: they imitate how employees write and were not collected from real people.
 In a client project, this set would be replaced by a sample of real tickets with personal data removed.
+
+## License
+
+[Apache License 2.0](LICENSE).
+You may use, change and sell work based on this project, including the documents and test queries.
+Keep the license and the [NOTICE](NOTICE) file with any copy you share, and mark the files you changed.

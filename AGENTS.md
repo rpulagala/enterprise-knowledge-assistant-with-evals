@@ -58,6 +58,7 @@ Two jobs need a person: scoring 50 answers to calibrate the judge, and checking 
 - The judge comes from a vendor with no model in the comparison.
 - Test the enterprise version with Microsoft Entra, SharePoint and Slack. Okta is not needed as well as Entra. Add Datadog last, because its trial lasts 14 days.
 - Free accounts hold about ten people, so real systems are tested with a few accounts and scale is tested by simulation. Always say which one a result came from.
+- The license is Apache 2.0, so clients can reuse the project. Check that anything added from elsewhere has a compatible license.
 - The repository is public. Assume that clients and interviewers read every file and commit.
 
 ## Rules
