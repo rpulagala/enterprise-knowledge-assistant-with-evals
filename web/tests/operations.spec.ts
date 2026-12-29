@@ -169,14 +169,17 @@ test("plan shows every phase and its state", async ({ page }) => {
   await page.goto("/plan");
   const phases = page.getByRole("list", { name: "Phases" }).getByRole("listitem");
   await expect(phases).toHaveCount(8);
-  const states = ["Built", "Built", "Built", "In progress", "Built", "Not started", "Not started", "Not started"];
+  const states = ["Built", "Built", "Built", "In progress", "Built", "In progress", "Not started", "Not started"];
   for (const [number, state] of states.entries()) {
     await expect(phases.nth(number).locator(".num")).toHaveText(String(number));
     await expect(phases.nth(number).locator(".tag")).toHaveText(state);
     await expect(phases.nth(number)).toContainText("Finished when: ");
   }
-  await expect(page.getByText("A first evaluation run stopped at 150 of 199 dev queries.")).toContainText("partial and provisional");
-  await expect(page.locator("main")).not.toContainText(/No answer quality|\d\.\d%/); // the truth, and no score on this page
+  await expect(phases.nth(3)).toContainText("provisional until people have checked the AI judge");
+  await expect(phases.nth(3)).toContainText("No version meets every target yet");
+  await expect(phases.nth(5)).toContainText("The response time target is not met yet");
+  // No score, no count that the next run changes, and nothing about accounts or money.
+  await expect(page.locator("main")).not.toContainText(/\d\.\d%|\d+ of \d+|credit|account|costs money/i);
 });
 
 test("plan maps the evaluation steps", async ({ page }) => {
@@ -203,9 +206,11 @@ test("the Claude Code screen lists setup and tools", async ({ page }) => {
   const rows = cells(page.getByRole("table", { name: "Tools" }));
   await expect(rows.locator("b")).toHaveText(["ask_policy", "open_section", "send_feedback", "run_eval"]);
   await expect(rows.nth(3)).toContainText("Project team");
-  // On a phone the commands wrap, so that none of one is cut off.
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const block of await page.locator("main pre").all()) expect(await block.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(0);
+  // The commands wrap, so that none of one is cut off.
+  for (const width of [1280, 1024, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const block of await page.locator("main pre:visible").all()) expect(await block.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(0);
+  }
 });
 
 test("starting the demo explains a database that it cannot open", async () => {
@@ -607,9 +612,18 @@ test("an alert opens after an hour over target", async ({ page }) => {
   await expect(rows.nth(0)).toContainText("Still open");
   await expect(rows.nth(0)).toContainText("target at most 3.00s");
   await expect(rows.nth(1)).not.toContainText("Still open");
-  const time = async (row: Locator, column: number) => Date.parse((await row.getByRole("cell").nth(column).innerText()).replace(" UTC", "Z"));
+  const time = async (row: Locator, column: number) => Date.parse((await row.getByRole("cell").nth(column).innerText()).replace(/\s\S+$/, "")); // without the time zone, which is the same in every row
   for (const row of await rows.all()) expect((await time(row, 3)) - (await time(row, 2))).toBe(3_600_000);
   expect((await time(rows.nth(1), 4)) - (await time(rows.nth(1), 3))).toBeGreaterThan(0);
+});
+
+test("each sample topic suggests an owner who could answer it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/operations/monitoring");
+  const topics = cells(page.getByRole("table", { name: "Unanswered topics" }));
+  for (const [topic, owner] of [["parking permit", "Facilities"], ["my dog", "People Operations"], ["stock purchase plan", "Total Rewards"]] as const) {
+    await expect(topics.filter({ hasText: topic }).getByRole("button")).toHaveText(`Ask ${owner} for a policy`);
+  }
 });
 
 test("an unanswered topic can be sent to its owner", async ({ page, context }) => {

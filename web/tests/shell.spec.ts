@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, expectNoSidewaysScroll, GROUPS, signIn, test } from "./support/test";
 
 const SCREENS = GROUPS.flatMap((group) => group.screens.map(([href, name]) => ({ href, name, group: group.name })));
@@ -58,13 +59,13 @@ test("the development sign-in is marked, and its token stays out of the page", a
   await expect(bar).toContainText("test-reviewer, reviewer");
   await expect(bar).toContainText("no model");
   await expect(page).toHaveURL("/console/queries");
-  const [cookie] = await page.context().cookies();
+  const cookie = (await page.context().cookies()).find((found) => found.name === "fernhollow_session");
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax" });
-  expect(await page.evaluate(() => document.cookie)).toBe("");
+  expect(await page.evaluate(() => document.cookie)).toMatch(/^fernhollow_time_zone=[^;]+$/); // and nothing else
   expect(await page.content()).not.toContain(cookie!.value);
   await bar.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
-  expect(await page.context().cookies()).toEqual([]);
+  expect((await page.context().cookies()).map((found) => found.name)).toEqual(["fernhollow_time_zone"]);
 });
 
 test("signing in leads back to the exact address, and never out of the app", async ({ page }) => {
@@ -151,5 +152,44 @@ test("a demo is reset only under its own name", async () => {
     expect(status, address).toBe(1);
     expect(stderr).toContain("Nothing was changed.");
     expect(stdout + stderr).not.toMatch(/Traceback|not-shown/);
+  }
+});
+
+test.describe("times are those of the viewer", () => {
+  /** What the browser itself makes of a time, to compare the screen with. */
+  const here = (page: Page, iso: string, clock: boolean) =>
+    page.evaluate(
+      ([iso, clock]) =>
+        new Date(iso).toLocaleString("en-US", {
+          year: "numeric", month: "short", day: "numeric",
+          ...(clock && { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }),
+        }),
+      [iso, clock] as const,
+    );
+  for (const [timezoneId, name] of [["America/Los_Angeles", /P[SD]T/], ["Asia/Kolkata", /GMT\+5:30/], ["UTC", /UTC/]] as const) {
+    test.describe(timezoneId, () => {
+      test.use({ timezoneId });
+      test(`in ${timezoneId}`, async ({ page }) => {
+        await signIn(page);
+        await page.goto("/console/scorecard");
+        const session = (await page.context().cookies()).find((found) => found.name === "fernhollow_session")!.value;
+        const runs = (await (await fetch(`${process.env.E2E_API_URL}/evaluation/runs`, { headers: { Authorization: `Bearer ${session}` } })).json()) as { id: number; started_at: string }[];
+        const run = runs[0]!;
+        const option = page.locator("option").filter({ hasText: `Run ${run.id}:` });
+        await expect(option).toContainText(`${await here(page, run.started_at, false)}${timezoneId === "UTC" ? " UTC" : ""},`);
+        await page.goto(`/console/scorecard?run=${run.id}`);
+        const started = await here(page, run.started_at, true);
+        expect(started).toMatch(name);
+        await expect(page.getByLabel("What produced this run")).toContainText(started);
+        // Made in the browser, on a full load and after a step inside the app. An error in the console fails the test.
+        await page.goto("/operations/monitoring");
+        const read = page.getByRole("status").filter({ hasText: "Read on" });
+        await expect(read).toHaveText(name);
+        await page.goto("/operations/documents/hr-04");
+        await expect(page.getByRole("table", { name: "Versions" })).toContainText(name);
+        await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Monitoring" }).click();
+        await expect(read).toHaveText(name);
+      });
+    });
   }
 });

@@ -428,6 +428,29 @@ test.describe("Failures", () => {
     expect(plainly("no answer was truncated")).toBe("no answer was truncated");
   });
 
+  test("a failure that does not fit says that there is more below", async ({ page }) => {
+    await open(page, `/console/failures?run=${await seeded("baseline")}`);
+    const panel = page.getByRole("complementary");
+    const more = panel.getByRole("button", { name: "More below" });
+    const last = panel.getByRole("button", { name: "Save the cause" });
+    await panel.evaluate((box) => box.scrollIntoView()); // as far down the page as somebody reads who has come to its end
+    await expect(more).toBeInViewport({ ratio: 0.99 });
+    await expect(last).not.toBeInViewport();
+    await expect(async () => {
+      if (await more.isVisible()) await more.click({ timeout: 1000 });
+      await expect(more).toBeHidden({ timeout: 200 });
+    }).toPass();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await expect(panel).toBeFocused();
+    // Another failure starts at its top again, and a window with room for everything needs no hint.
+    await page.getByRole("table", { name: "Failed queries" }).getByRole("link").nth(1).click();
+    await expect(more).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await expect(more).toBeHidden();
+    await page.setViewportSize({ width: 375, height: 812 }); // on a phone the page scrolls and not the panel
+    await expect(more).toBeHidden();
+  });
+
   test("on a phone, choosing a failure shows its heading below the menu", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     const run = await seeded("baseline");

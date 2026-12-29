@@ -125,15 +125,22 @@ COVERED = [
     ("My VPN shows an error, what now?", "it-02", 3),
     ("Can I expense a home office chair?", "it-03", 1),
 ]
+# The wordings of each topic, and the section that search ranks first. Its owner is the one that Monitoring suggests asking.
 NOT_COVERED = [
-    [
-        "How do I get a parking permit?",
-        "Where can I get a parking permit?",
-        "How can I get a parking permit for the office?",
-        "how do i get a permit for parking",
-    ],
-    ["Can I bring my dog to the office?", "Am I allowed to bring my dog to the office?", "can i bring a dog to the office"],
-    ["Is there an employee stock purchase plan?", "Do we have an employee stock purchase plan?"],
+    (
+        "it-09",  # Facilities
+        [
+            "How do I get a parking permit?",
+            "Where can I get a parking permit?",
+            "How can I get a parking permit for the office?",
+            "how do i get a permit for parking",
+        ],
+    ),
+    (
+        "hr-04",  # People Operations
+        ["Can I bring my dog to the office?", "Am I allowed to bring my dog to the office?", "can i bring a dog to the office"],
+    ),
+    ("hr-03", ["Is there an employee stock purchase plan?", "Do we have an employee stock purchase plan?"]),  # Total Rewards
 ]
 SLOW_HOURS = {14, 13, 1}  # hours ago. The first two give an alert that was resolved, the last one gives an open alert
 
@@ -168,10 +175,10 @@ def seed_live_use(now: datetime | None = None) -> None:
                 if number % 20 == 0:
                     _sampled(db, answer, at + timedelta(minutes=3), supported=3 if number % 40 else 4)
                 number += 1
-        for topic, wordings in enumerate(NOT_COVERED):
+        for topic, (nearest, wordings) in enumerate(NOT_COVERED):
             for n, question in enumerate(wordings):
                 at = this_hour - timedelta(days=1 + topic, hours=3 * n + 1)
-                _answer(db, config, rng.choice(people), at, 1.4, question, "abstain_not_found", "po-06", 1)
+                _answer(db, config, rng.choice(people), at, 1.4, question, "abstain_not_found", nearest, 1)
         for n, (reason, note) in enumerate(
             [("incorrect", "My contract says something else"), ("incomplete", None), ("not_what_i_asked", None)]
         ):

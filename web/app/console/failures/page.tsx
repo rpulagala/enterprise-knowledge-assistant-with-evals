@@ -99,8 +99,8 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         <div className="box" role="note" style={{ marginBottom: 18 }}>
           <p>
             <b>{plural(found.hidden_until_reviewed, "answer is", "answers are")} left out here.</b> {found.hidden_until_reviewed === 1 ? "It still waits" : "They still wait"} for
-            human review, and knowing what the judge decided would influence your own verdict. So this does not say whether any of them failed. The
-            ones that did appear once they are reviewed.{" "}
+            human review, and knowing what the judge decided would influence your own verdict. So this does not say whether any of them failed. Those that
+            did fail appear here once they are reviewed.{" "}
             {found.hidden_calibration > 0 &&
               `${found.hidden_until_reviewed === 1 ? "It is" : found.hidden_calibration === found.hidden_until_reviewed ? "All of them are" : plural(found.hidden_calibration, "of them is", "of them are")} in the calibration sample, which checks the judge itself. Nobody sees those until people have settled them. `}
             <Link href={`/console/review?run=${run.id}`}>Open the review queue</Link>

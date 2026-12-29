@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import type { ReactElement } from "react";
 import { Screen } from "@/components/screen";
 import { SignIn } from "@/components/sign-in";
@@ -7,6 +8,7 @@ import type { Role, Viewer } from "@/lib/api/types";
 import { ROLES } from "@/lib/labels";
 import { groupOf, type ScreenPath } from "@/lib/screens";
 import { getSession, getStatus } from "@/lib/session";
+import { setZoneOfRequest, ZONE_COOKIE } from "@/lib/time-zone";
 
 type Opened = { viewer: Viewer; blocked: null } | { viewer: null; blocked: ReactElement };
 
@@ -17,6 +19,7 @@ type Opened = { viewer: Viewer; blocked: null } | { viewer: null; blocked: React
  *
  *  It decides what is shown. What may be read is decided by the API, which checks the same role again. */
 export async function openScreen(path: ScreenPath): Promise<Opened> {
+  setZoneOfRequest((await cookies()).get(ZONE_COOKIE)?.value);
   const session = await getSession();
   const no = (blocked: ReactElement): Opened => ({ viewer: null, blocked });
   if (session.state === "unavailable") {

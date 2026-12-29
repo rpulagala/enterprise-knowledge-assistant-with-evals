@@ -7,6 +7,7 @@ import { count } from "@/lib/format";
 import { CAUSES } from "@/lib/labels";
 import { address } from "@/lib/address";
 import styles from "../console.module.css";
+import own from "./failures.module.css";
 
 type Cause = Schema<"CauseBody">["cause"];
 
@@ -43,7 +44,29 @@ export function CauseFilter({ value, total, causes }: { value: string; total: nu
 /** The details beside the list. On a narrow screen they are below it, so choosing a failure moves there. */
 export function Panel({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const before = useRef(id);
+  const [more, setMore] = useState(false);
+  const measure = () => {
+    const box = panel.current;
+    const below = !!box && getComputedStyle(box).overflowY === "auto" && box.scrollHeight - box.clientHeight - box.scrollTop > 24;
+    setMore(below);
+    return below;
+  };
+  const down = () => {
+    panel.current?.scrollBy({ top: panel.current.clientHeight * 0.75 });
+    if (!measure()) panel.current?.focus({ preventScroll: true }); // the button goes, and the focus must not go with it
+  };
+  useEffect(() => {
+    const sizes = new ResizeObserver(measure); // it also reports the first size
+    if (panel.current) sizes.observe(panel.current);
+    if (content.current) sizes.observe(content.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
   useEffect(() => {
     if (before.current === id) return;
     before.current = id;
@@ -55,8 +78,17 @@ export function Panel({ id, label, children }: { id: string; label: string; chil
     }
   }, [id]);
   return (
-    <aside ref={panel} tabIndex={-1} className={`box ${styles.panel} ${styles.quietly}`} aria-label={label}>
-      {children}
+    <aside ref={panel} tabIndex={-1} className={`box ${styles.panel} ${styles.quietly}`} aria-label={label} onScroll={measure}>
+      <div ref={content} className={own.content}>
+        {children}
+      </div>
+      {more && (
+        <div className={own.edge}>
+          <button type="button" onClick={down}>
+            More below
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

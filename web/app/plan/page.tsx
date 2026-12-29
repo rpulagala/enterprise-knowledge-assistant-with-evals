@@ -23,7 +23,7 @@ export default async function Page() {
       title="Eight phases, each ending in something you can check"
       intro="The order is deliberate: data model, then evaluation, then improvement, then screens. The scoring exists before the assistant is tuned, so every improvement can be measured."
     >
-      <p className="s">State on {day(AS_OF)}. Built means that the code is there and its own tests pass. A first evaluation run stopped at 150 of 199 dev queries. What it measured is partial and provisional, so no scores are given here.</p>
+      <p className="s">State on {day(AS_OF)}. Built means that the code is there and its own tests pass. It says nothing about how good the answers are, so there are no scores here.</p>
       <ol className={styles.phases} aria-label="Phases">
         {PHASES.map((phase, number) => (
           <li key={phase.name}>

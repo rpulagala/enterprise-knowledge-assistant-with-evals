@@ -1,5 +1,5 @@
 /** The state of the project, copied by hand from "Phases" and "Where things stand" in AGENTS.md. Update both together, and
- *  change AS_OF. "built" means that the code is there and its own tests pass. It says nothing about the quality of answers. */
+ *  change AS_OF. Clients read it, and no run may make it wrong, so it holds no scores and no counts of runs. "built" means that the code is there and its own tests pass. It says nothing about the quality of answers. */
 export const AS_OF = "2026-12-28";
 
 export type PhaseState = "built" | "in_progress" | "not_started";
@@ -31,21 +31,21 @@ export const PHASES: readonly Phase[] = [
     work: "Baseline run, failure causes, then one change at a time: chunking, combined search, re-ranking, prompt and model.",
     finish: "Every target is met on the test split, or the gap is explained",
     state: "in_progress",
-    now: "The baseline run stopped at 150 of 199 dev queries, because the model account ran out of credit. It is partial, and people have not checked the judge. Finishing it costs money, so a person does that.",
+    now: "Several versions have answered every development query. Their scores are provisional until people have checked the AI judge. No version meets every target yet, so no improved version has been released, and the held-back test split has not been used.",
   },
   {
     name: "Surfaces",
     work: "Ask screen, evaluation console, operations screens and the Claude Code server.",
     finish: "Each promised control has a passing test",
     state: "built",
-    now: "All 12 screens and the Claude Code server work together. A final test by independent agents is next.",
+    now: "All 12 screens and the Claude Code server work together.",
   },
   {
     name: "Hardening",
     work: "Attack tests, access tests, load test, monitoring and privacy clean-up of logs.",
     finish: "No restricted text leaks, and P95 stays within 3 seconds under load",
-    state: "not_started",
-    now: "The monitoring screen and the access tests of the earlier phases exist. The load test and the attack tests do not.",
+    state: "in_progress",
+    now: "The attack, access and load tests are written and are being connected. The response time target is not met yet.",
   },
   {
     name: "Enterprise proof",

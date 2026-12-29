@@ -90,7 +90,7 @@ export default async function Page() {
 
 function Command({ label, children }: { label: string; children: string }) {
   return (
-    <pre tabIndex={0} role="region" aria-label={label}>
+    <pre tabIndex={0} role="region" aria-label={label} className={styles.command}>
       $ {children}
     </pre>
   );

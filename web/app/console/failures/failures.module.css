@@ -1,0 +1,6 @@
+/* The panel scrolls inside its own box, and not every system shows a scroll bar. So its lower edge says when there is more. */
+.content > :first-child { margin-top: 0; }
+.content > :last-child { margin-bottom: 0; }
+.edge { position: sticky; bottom: 0; height: 0; } /* no height, so nothing moves when it comes and goes */
+.edge button { position: absolute; bottom: -16px; left: -18px; right: -18px; border-width: 1.5px 0 0; }
+.edge button:focus-visible { outline-offset: -4px; }
