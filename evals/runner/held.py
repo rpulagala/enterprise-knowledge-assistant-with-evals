@@ -69,7 +69,11 @@ def sample_not_drawn(run: Run, decision: GateDecision) -> bool:
 def _not_drawn(run: Run) -> list[str]:
     if run.row["completed_at"] is None:
         return [NOT_DRAWN]
-    return [NOT_DRAWN, f"the program ended before the sample was drawn. This draws it: python -m evals.runner resume {run.id}"]
+    return [
+        NOT_DRAWN,
+        "the program ended before the sample was drawn. This draws it, with a ceiling in dollars above what the run has cost: "
+        f"python -m evals.runner resume {run.id} --max-cost DOLLARS",
+    ]
 
 
 def leak_notice(leaked: int) -> str | None:

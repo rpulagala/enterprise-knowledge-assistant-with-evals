@@ -35,11 +35,11 @@ Fernhollow Logistics is fictional, and so are its policies.
 | Enterprise guide | Written, see `docs/enterprise-guide.md`. None of its 14 tests has been run |
 | Model list and routing settings | Written, see `config/models.toml` |
 | Phase 1, the spine | Built on 2026-12-28. Tested twice by independent agents, and every blocker is fixed |
-| Phase 2, the evaluation engine | Built on 2026-12-28, with a small live check of 12 queries. Independent testing found defects, which are fixed and being checked again. The judge is not calibrated by people yet |
+| Phase 2, the evaluation engine | Built on 2026-12-28, with a small live check of 12 queries. Independent testing found defects, which are fixed and checked again. The judge is not calibrated by people yet |
 | Phase 4s, web shell and API routes | Built on 2026-12-28 |
-| Phase 5, hardening | Partly built on 2026-12-28: security tests, off switch, clean logs, load test, GitHub workflows. P95 within 3 seconds is not met, and the workflows have not run on GitHub |
-| Ask screen (4a), project and operations screens (4d), Claude Code server (4c) | Built on 2026-12-28, independent testing is next |
-| Evaluation console (4b) and integration of all screens | Built on 2026-12-28, independent testing in progress |
+| Phase 5, hardening | Partly built on 2026-12-28: security tests, off switch, clean logs, load test, GitHub workflows. Checked by independent agents on 2026-12-29, no blockers. P95 within 3 seconds is not met, and the workflows have not run on GitHub |
+| Ask screen (4a), project and operations screens (4d), Claude Code server (4c) | Built on 2026-12-28 and tested by independent agents, no blockers |
+| Evaluation console (4b) and integration of all screens | Built on 2026-12-28 and tested by independent agents, no blockers |
 
 The only measured result is the keyword-search baseline: every needed section is in the top five for 74.4% of answerable dev queries, and 53.6% of hard ones.
 
@@ -348,6 +348,7 @@ Phases with separate `Owns` sets and finished dependencies may run at the same t
 - **Owns:** tests/security/**, ops/**, .github/workflows/**
 - **Depends on:** Phases 3 and 4
 - **Known gaps to close:** indirect and misspelled danger phrases (word patterns caught 45 of 62 new ones before the last fixes), Spanish, Hindi and Telugu phrases checked by native speakers, unusual forms of personal data (54 of 66 removed), requests for secrets worded in new ways
+- **Small gaps from the last review:** accepting a version does not check for a sample that was never drawn, which only a run from an older build can have. An urgent question that meets a full server is not stored. A leaked version whose sample waits is refused without naming the leak first
 - **Screens to improve:** Ask loses the conversation on reload, an API restart signs everybody out, topics are named by a raw question, and the development strip is outside any landmark
 - **Not yet proven:** a real model ignoring instructions in an uploaded outside file, screen readers, Safari and Firefox, and a first install on a new machine
 - **Steps:** attack and access tests, load test, monitoring and alerts, removal of personal data from logs, evaluation gate on pull requests

@@ -140,6 +140,8 @@ The way out is a new version.
 Only if the exact check itself was wrong and has been corrected, run `python -m evals.runner recheck RUN` on the run with the leak.
 
 If a program was killed before the sample of a complete run was drawn, nothing is told of that run until `resume` has drawn it.
+The command is `python -m evals.runner resume RUN --max-cost DOLLARS`, with a ceiling above what the run has already cost.
+An urgent question that arrives while every thread is busy gets the emergency numbers, and is not stored.
 
 Nobody scores a run in a database that is thrown away, such as the one of `evaluation.yml`.
 Start such a run with `run --no-calibration-sample`: no sample is drawn, and `gate` tells what it decided on every answer.
