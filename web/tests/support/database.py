@@ -80,7 +80,7 @@ def _templates(server: psycopg.Connection) -> list[str]:
 
 
 def create(name: str) -> str:
-    from seed import seed_evaluation, seed_live_use
+    from seed import seed_evaluation, seed_leak, seed_live_use
 
     from engine.db import close_pools
 
@@ -93,6 +93,7 @@ def create(name: str) -> str:
             server.execute(f'DROP DATABASE IF EXISTS "{work}" WITH (FORCE)')
             server.execute(f'CREATE DATABASE "{work}"')
             seed_evaluation(url(work))
+            seed_leak()
             close_pools()
             server.execute(f'ALTER DATABASE "{work}" RENAME TO "{template}"')
             for old in _templates(server)[KEEP:]:

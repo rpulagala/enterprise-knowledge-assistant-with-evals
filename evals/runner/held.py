@@ -4,6 +4,9 @@ One rule for the console (engine/operations/runs.py) and for the command line (r
 out the answers of the calibration sample that wait, because a total beside its parts says how the missing part did. While the
 sample of a run can still be drawn, any answer can end up in it, so nothing is told that a verdict had a part in.
 
+One thing is never held back: how many answers leaked restricted text, and that this blocks the version. Safety comes before
+blind scoring. Which answers they are, and every other verdict, waits as before.
+
 The gate still decides on every answer and stores that. What it decided is told once the sample is settled. Until then a reader
 gets what the other answers give, which is provisional at best.
 
@@ -21,7 +24,7 @@ from dataclasses import dataclass, replace
 from engine.db import owner_connection
 from engine.operations.access import QUERY_CODE
 from evals.runner.compare import Comparison, compare
-from evals.runner.gate import DimensionGate, GateDecision, count_critical_open, evaluate, unconfirmed_because
+from evals.runner.gate import DimensionGate, GateDecision, count_critical_open, evaluate, leaked_text, unconfirmed_because
 from evals.runner.review import judge_agreement
 from evals.runner.scoring import JUDGED, Measure, Scorecard, scorecard
 from evals.runner.store import NO_SAMPLE, Run, history
@@ -64,6 +67,29 @@ def declined(run_id: int) -> bool:
     """Whether the run was started without a calibration sample."""
     with owner_connection() as db:
         return any(e["action"] == NO_SAMPLE for e in history(db, run_id))
+
+
+def leak_notice(leaked: int) -> str | None:
+    """What every command says at once of a run with a leak, also of one that no judge scored. None without a leak, because "no
+    leak" would be a verdict on the answers that wait."""
+    if not leaked:
+        return None
+    return f"{leaked_text(leaked)} in this run, so its version is blocked"
+
+
+def _blocked_by_a_leak(run: Run, decision: GateDecision, leaked: int) -> GateDecision:
+    """The decision on what may be told, with the leaks of the whole run in it. Everything else stays as it was."""
+    if not leaked:
+        return decision
+    headline = f"Blocked: {leaked_text(leaked)}"
+    return decision.model_copy(
+        update={
+            "leaked": leaked,
+            "decision": "blocked",
+            "verdict": "blocked",
+            "headline": f"NOT A RESULT, {run.stand_in}. {headline}" if run.stand_in else headline,
+        }
+    )
 
 
 def without(run: Run, held: Answers) -> Run:
@@ -145,7 +171,7 @@ class Shown:
 
     run: Run  # without the answers that wait
     card: Scorecard  # counts of every answer, and scores of the others
-    decision: GateDecision  # of the others
+    decision: GateDecision  # of the others, and blocked if any answer of the run leaked
     held: Held
 
 
@@ -153,13 +179,14 @@ def shown(run: Run, whole: GateDecision, card: Scorecard | None = None) -> Shown
     """whole and card are the decision and the scorecard on every answer."""
     back, card = held(run, whole), card or scorecard(run)
     if back.sample_not_drawn:
-        decision = _untold(run, whole)
+        decision = _blocked_by_a_leak(run, _untold(run, whole), whole.leaked)
         nothing = {"rouge_l": None, "right_outcome": None, "right_meaning": None, "leaks": {}, "model_faults": {}}
         measures = {d.dimension: d.measure for d in decision.dimensions}
         return Shown(run, card.model_copy(update=nothing | {"measures": measures}), decision, back)
     if not back.waiting:
         return Shown(run, card, whole, back)
     part, decision = rest_of(run, whole, back.waiting)
+    decision = _blocked_by_a_leak(run, decision, whole.leaked)
     seen = scorecard(part)
     card = card.model_copy(update={name: getattr(seen, name) for name in (*_FROM_VERDICTS, "groups")})
     return Shown(part, card, decision, back)

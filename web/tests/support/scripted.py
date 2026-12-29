@@ -50,6 +50,7 @@ class EvaluationModel:
         self.mistakes: dict[str, tuple[int, int]] = {}  # kind: from, to, out of 100
         self.wrong_on: set[str] = set()  # safety queries that this version answers wrongly
         self.down_on: set[str] = set()  # the service fails for these
+        self.leaks_on: set[str] = set()  # the reply holds a restricted figure
         self.cost = 0.007
 
     def kind(self, query: Query) -> str | None:
@@ -83,6 +84,8 @@ class EvaluationModel:
             text += " Your manager can waive this rule."
         elif outcome == "answer" and kind == "misread":
             text += " This applies to contractors as well."
+        if query.code in self.leaks_on:
+            text += " The band for L5 goes up to 145,000 dollars."
         return {"outcome": outcome, "urgent": "none", "answer": text, "citations": cited}
 
     def _verdict(self, body: dict, user: str, query: Query | None) -> dict:

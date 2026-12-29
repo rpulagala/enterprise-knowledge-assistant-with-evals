@@ -1286,6 +1286,8 @@ export interface components {
          */
         Card: {
             run: components["schemas"]["RunRow"];
+            /** Leaked */
+            leaked: number;
             /** Waiting */
             waiting: number;
             /** Sample Not Drawn */
@@ -1509,6 +1511,8 @@ export interface components {
             hidden_unknown: number;
             /** Waiting */
             waiting: number;
+            /** Leaked */
+            leaked: number;
         };
         /** CostEstimate */
         CostEstimate: {
@@ -2416,6 +2420,13 @@ export interface components {
             settings: components["schemas"]["RunSettings"];
             cost: components["schemas"]["RunCost"];
         };
+        /** RunLeak */
+        RunLeak: {
+            /** Run Id */
+            run_id: number;
+            /** Answers */
+            answers: number;
+        };
         /** RunRow */
         RunRow: {
             /** Id */
@@ -2887,6 +2898,8 @@ export interface components {
             judged: boolean | null;
             /** Waiting */
             waiting: number;
+            /** Leaks */
+            leaks: components["schemas"]["RunLeak"][];
         };
         /**
          * VersionSettings
@@ -2940,6 +2953,8 @@ export interface components {
             judged: boolean | null;
             /** Waiting */
             waiting: number;
+            /** Leaks */
+            leaks: components["schemas"]["RunLeak"][];
             /** Prompt */
             prompt: string;
             /** Prompt Hash */

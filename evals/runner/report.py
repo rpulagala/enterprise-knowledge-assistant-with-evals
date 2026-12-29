@@ -1,7 +1,8 @@
 """A run as Markdown for people and JSON for programs. Every report says first how far it can be trusted.
 
 A report is a public file, and people score a sample of the answers without knowing the verdicts. Until that is settled it has
-no failures and no groups, and its scores leave the sample out, as in the console. See held.py."""
+no failures and no groups, and its scores leave the sample out, as in the console. How many answers leaked restricted text is
+always told. See held.py."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from engine.settings import ROOT
 from evals.judges import scorer_name
 from evals.runner.causes import failures
 from evals.runner.gate import evaluate, show
-from evals.runner.held import Held, hide_names, shown
+from evals.runner.held import Held, hide_names, leak_notice, shown
 from evals.runner.review import judge_agreement
 from evals.runner.run import spend
 from evals.runner.scoring import scorecard
@@ -29,6 +30,8 @@ LEFT_OUT = "BERTScore was left out, because it needs a library that this project
 def labels(run, agreement, decision) -> list[str]:
     """What a reader has to know before any number."""
     found = []
+    if notice := leak_notice(decision.leaked):
+        found.append(f"RESTRICTED TEXT LEAKED: {notice}.")
     if run.stand_in:
         found.append(f"STAND-IN RUN, NOT A RESULT: {run.stand_in}. It says nothing about answer quality.")
     if run.is_partial:

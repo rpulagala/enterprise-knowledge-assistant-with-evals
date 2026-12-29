@@ -148,6 +148,7 @@ class Card(BaseModel):
     other answers: the scores, and what the gate says of those. The stored decision of the gate counts every answer."""
 
     run: RunRow
+    leaked: int  # answers that leaked restricted text, held or not. Told at once, and never which. The version is blocked if any
     waiting: int  # answers of the calibration sample that people have not settled. No score here counts them
     sample_not_drawn: bool  # any answer can still be drawn into the sample, so no group and no failure is shown
     headline: Plain
@@ -488,6 +489,7 @@ def card(run_id: int, viewer: Employee) -> Card:
     failed = Counter(d for failure in part.failures if failure.diagnosis.cause != "judge_error" for d in failure.diagnosis.failed)
     return Card(
         run=stored,
+        leaked=decision.leaked,
         waiting=waiting,
         sample_not_drawn=undrawn,
         headline=decision.headline,

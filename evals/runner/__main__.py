@@ -14,6 +14,8 @@ python -m evals.runner queue RUN             what people have to review, and how
 python -m evals.runner recheck RUN           apply the current exact checks again, without any model
 python -m evals.runner list
 
+A leak of restricted text is told at once: run, resume, gate, report and list say how many answers leaked, and that the version
+is blocked. Nothing else about them is told before people have scored them.
 No command tells what people still have to score without knowing the verdicts. Scores leave those answers out and say how many
 they are, and names are left out. While the calibration sample waits, gate prints what the other answers give, and its exit code
 says the same: at best 3. The stored decision counts every answer and is told once the sample is settled.
@@ -37,7 +39,7 @@ from engine.settings import ROOT
 from engine.standin import enable_if_requested
 from evals import runner
 from evals.runner.gate import evaluate, show
-from evals.runner.held import Held, compare_shown, held, hide_names, left_out, sample_not_drawn, shown, unsettled
+from evals.runner.held import Held, compare_shown, held, hide_names, leak_notice, left_out, sample_not_drawn, shown, unsettled
 from evals.runner.report import FOLDER
 from evals.runner.run import PROGRESS
 from evals.runner.store import MODEL_FAULTS, load_run
@@ -145,6 +147,8 @@ def _show_summary(summary: runner.RunSummary) -> int:
     print(f"  {s.scored} of {s.planned} scored, {s.errors} service errors, {s.judge_calls_missing} verdicts missing")
     run = load_run(s.run_id)
     seen = shown(run, evaluate(run))
+    if notice := leak_notice(seen.decision.leaked):
+        print(f"  {notice}")
     if seen.held.sample_not_drawn:
         print("  scores and failed answers are told when the run is complete and its calibration sample is settled")
     if seen.card.model_faults:
@@ -165,6 +169,8 @@ def _show_gate(decision: runner.GateDecision, public: bool = False, back: Held |
     """decision is that of the answers that may be told. back says which those are not."""
     codes = {code for code, _ in back.names} if back else set()
     print(f"{decision.verdict.upper()}. {decision.headline}")
+    if notice := leak_notice(decision.leaked):
+        print(f"  - {notice}")
     for reason in decision.reasons:
         print(f"  - {hide_names(reason, None if public else codes)}")
     if back and back.waiting:
@@ -336,10 +342,11 @@ def _command(a: argparse.Namespace) -> int:
         print(f"{runner.recheck(a.run)} answers checked again")
     else:
         for r in runner.list_runs():
+            leak = leak_notice(sum(bool(i.leaks) for i in load_run(r["id"]).items))
             print(
                 f"{r['id']}  {r['config']}  {r['model']}  {r['split'] or f'{r["chosen_queries"]} chosen queries'}  "
                 f"{'complete' if r['completed_at'] else 'not finished'}{f' ({r["stop_reason"]})' if r['stop_reason'] else ''}  "
-                f"{_decision(r)}"
+                f"{_decision(r)}{f'  {leak}' if leak else ''}"
             )
     return 0
 

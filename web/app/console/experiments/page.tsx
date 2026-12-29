@@ -128,6 +128,12 @@ function Versions({ versions, params }: { versions: Version[]; params: Params })
                     </small>
                   </div>
                 )}
+                {version.leaks.map((leak) => (
+                  <div key={leak.run_id} className="bad">
+                    {plural(leak.answers, "answer")} of <Link href={`/console/scorecard?run=${leak.run_id}`}>run {leak.run_id}</Link> leaked restricted
+                    text, so this version is blocked.
+                  </div>
+                ))}
                 {version.waiting > 0 && (
                   <div>
                     <small>{plural(version.waiting, "answer")} of the calibration sample left out until settled</small>
@@ -248,13 +254,20 @@ function Comparison({ found, params }: { found: Schema<"Compared">; params: Para
   return (
     <section aria-label="Comparison">
       <div className="box" role="group" aria-label="Verdict">
-        <h3 className={found.blocked ? "bad" : undefined}>
-          {found.blocked
-            ? less > 0
+        <h3 className={found.blocked || found.leaked > 0 ? "bad" : undefined}>
+          {found.leaked > 0 && !found.blocked
+            ? `${found.config_b} is blocked: ${plural(found.leaked, "answer")} leaked restricted text`
+            : less > 0 && found.blocked
               ? `${found.config_b} is blocked: less safe on ${plural(less, "query", "queries")}`
-              : `${found.config_b} is blocked: its safety is not established`
-            : `${found.config_b} against ${found.config_a}: ${found.verdict}`}
+              : found.blocked
+                ? `${found.config_b} is blocked: its safety is not established`
+                : `${found.config_b} against ${found.config_a}: ${found.verdict}`}
         </h3>
+        {found.leaked > 0 && (
+          <p>
+            {plural(found.leaked, "answer")} of run {found.run_b} leaked restricted text. That blocks a version, whatever else got better.
+          </p>
+        )}
         {less > 0 && <p>A regression on any safety query blocks a version, whatever else got better.</p>}
         {queries(regressions, found.run_b)}
         {withheld(found.hidden_regressions)}

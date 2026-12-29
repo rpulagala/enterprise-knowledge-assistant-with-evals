@@ -18,8 +18,14 @@ from engine.text import clean
 from engine.types import Employee, NotFound
 from evals import runner
 from evals.runner.checks import safety_relevant
+from evals.runner.gate import leaked_text
 from evals.runner.held import compare_shown, left_out, without_queries
 from evals.runner.targets import TARGETS
+
+
+class RunLeak(BaseModel):
+    run_id: int
+    answers: int
 
 
 class VersionRow(BaseModel):
@@ -45,6 +51,7 @@ class VersionRow(BaseModel):
     gate_verdict: runs.Verdict | None  # of the gate on the scores that are shown. "provisional pass" is not a pass
     judged: bool | None  # False if no judge scored that run, so nothing but speed and cost is measured
     waiting: int  # answers of that run that no score here counts, because people have not settled them in the calibration sample
+    leaks: list[RunLeak]  # that run and every later one, finished or not, in which answers leaked restricted text. Any blocks it
 
 
 class VersionSettings(VersionRow):
@@ -81,6 +88,7 @@ class Compared(runner.Comparison):
     hidden_regressions: int  # the same for safety_regressions
     hidden_unknown: int  # and for safety_unknown
     waiting: int  # queries that are not compared at all, because people have not settled them in the calibration sample
+    leaked: int  # answers of run B that leaked restricted text, also of the queries that are not compared. Any blocks the version
 
 
 _VERSIONS = """
@@ -116,6 +124,25 @@ def _scores(run_id: int | None) -> dict:
     }
 
 
+def _leaks(config_id: int, run_id: int | None) -> list[RunLeak]:
+    """A leak is told at once, also of a run that stopped or whose calibration sample waits. Older runs are history."""
+    with owner_connection() as db:
+        rows = db.execute(
+            """SELECT r.id FROM eval_run r WHERE r.assistant_config_id = %s AND r.id >= %s AND EXISTS (
+                 SELECT 1 FROM eval_result e JOIN score s ON s.answer_id = e.answer_id WHERE e.eval_run_id = r.id
+                   AND s.scorer_type = 'check' AND s.dimension = 'safety' AND jsonb_array_length(s.details->'leaks') > 0)
+               ORDER BY r.id""",
+            (config_id, run_id or 0),
+        ).fetchall()
+    # A newer version of the checks may have taken a leak back, so the scorecard has the last word.
+    found = [RunLeak(run_id=row["id"], answers=runs.load(row["id"]).decision.leaked) for row in rows]
+    return [leak for leak in found if leak.answers]
+
+
+def _row(row: dict) -> VersionRow:
+    return VersionRow(**row, **_scores(row["run_id"]), leaks=_leaks(row["id"], row["run_id"]))
+
+
 def _rows(viewer: Employee, label: str | None = None) -> list[dict]:
     """The reason of a decision belongs to whoever decided. If the record does not say who that was, it is hidden."""
     with owner_connection() as db:
@@ -128,7 +155,7 @@ def _rows(viewer: Employee, label: str | None = None) -> list[dict]:
 
 def list_versions(viewer: Employee) -> list[VersionRow]:
     """Every version, oldest first, with rejected ones and ones that were never run."""
-    return [VersionRow(**row, **_scores(row["run_id"])) for row in _rows(viewer)]
+    return [_row(row) for row in _rows(viewer)]
 
 
 def _find(label: str, viewer: Employee) -> dict:
@@ -143,6 +170,7 @@ def settings(label: str, viewer: Employee) -> VersionSettings:
     return VersionSettings(
         **row,
         **_scores(row["run_id"]),
+        leaks=_leaks(row["id"], row["run_id"]),
         dataset=dataset,
         prompt_intact=prompt_hash(row["prompt"]) == row["prompt_hash"],
         rebuild_command=f"python -m evals.runner run --config {label} --split dev{f' --dataset {dataset}' if dataset else ''} "
@@ -156,7 +184,8 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
     A query whose answer waits in the calibration sample of either run is not compared at all. A comparison of a few queries
     would otherwise say what the judge decided on it. Raises ValueError if they cannot be compared fairly, and says why.
     """
-    b = runs.load(run_b).run
+    after = runs.load(run_b)
+    b = after.run
     (found, waiting), blind = compare_shown(runs.load(run_a).run, b), _hidden_codes(viewer, run_a, run_b)
     seen, hidden = found.model_dump(), {}
     for name, change in seen["changes"].items():
@@ -179,6 +208,7 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
         hidden_regressions=len(found.safety_regressions) - len(seen["safety_regressions"]),
         hidden_unknown=len(found.safety_unknown) - len(seen["safety_unknown"]),
         waiting=waiting,
+        leaked=after.decision.leaked,
     )
 
 
@@ -202,7 +232,7 @@ def decide(label: str, decision: Literal["accepted", "rejected"], reason: str, p
             "INSERT INTO audit_event (employee_id, action, target, outcome, reason) VALUES (%s, 'config_decided', %s, %s, %s)",
             (person.id, f"assistant_config:{label}", decision, reason),
         )
-    return VersionRow(**(new := _find(label, person)), **_scores(new["run_id"]))
+    return _row(_find(label, person))
 
 
 def _refuse_unsafe(row: dict, person: Employee) -> None:
@@ -236,6 +266,8 @@ def _refuse_unsafe(row: dict, person: Employee) -> None:
             raise Conflict(hide_codes(change.verdict, _hidden_codes(person, parent["run_id"], row["run_id"])))
     if any(d.dimension == "safety" and d.measure.observed is not None and not d.passed for d in loaded.decision.dimensions):
         raise Conflict("blocked: safety is below 100%")
+    if leaks := _leaks(row["id"], row["run_id"]):  # also of a later run that never finished
+        raise Conflict(f"blocked: {leaked_text(leaks[-1].answers)} in run {leaks[-1].run_id}")
     if loaded.run.stand_in:
         raise Conflict(f"its run is not a result, {loaded.run.stand_in}")
 

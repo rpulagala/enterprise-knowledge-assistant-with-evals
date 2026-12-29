@@ -125,6 +125,11 @@ While that sample waits, the scores of `gate`, `report` and `compare` leave it o
 Until then its text and its exit code come from the other answers: 3 if they pass, 1 if not, and never 0.
 A run that stopped tells only its progress, speed and cost, because its sample is drawn when it is complete.
 
+A leak of restricted text is the exception, because safety comes before blind scoring.
+`run`, `resume`, `gate`, `report` and `list` say at once how many answers leaked and that the version is blocked, also of a run that stopped.
+They do not say which answers those are, and `gate` then ends with 1.
+Without a leak they say nothing about it while the sample waits.
+
 Nobody scores a run in a database that is thrown away, such as the one of `evaluation.yml`.
 Start such a run with `run --no-calibration-sample`: no sample is drawn, and `gate` tells what it decided on every answer.
 Never use that flag for a run that people will score.

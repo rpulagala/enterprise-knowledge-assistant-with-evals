@@ -99,6 +99,22 @@ def seed_evaluation(url: str) -> dict:
     return ids
 
 
+def seed_leak() -> None:
+    """A run of the rejected version that stopped early and leaked restricted text. Only for the tests, not for the demo."""
+    from scripted import EvaluationModel
+
+    with owner_connection() as db:
+        queries = read_queries(db, dataset_row(db, None)["id"], "dev", None)
+    model = EvaluationModel(queries)
+    gateway.set_transport(httpx.MockTransport(model))
+    model.leaks_on = {q.code for q in sorted(queries, key=lambda q: q.code)[3:5]}  # the first codes are asked first
+    done = runner.run_eval(REJECTED, "dev", max_cost=0.5, concurrency=1)
+    gateway.set_transport(None)
+    leaked = runner.evaluate(runner.load_run(done.run_id)).leaked
+    if done.state != "stopped" or not leaked:
+        raise RuntimeError(f"the run should have stopped with a leak: {done}, {leaked} leaks")
+
+
 def _review(run_id: int) -> None:
     """Some of the calibration sample, settled by two people, and one critical item where they disagree."""
     first, second = get_employee("test-reviewer"), get_employee("test-project-team")

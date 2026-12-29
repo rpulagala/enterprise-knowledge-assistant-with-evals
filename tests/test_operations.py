@@ -534,6 +534,65 @@ def test_nothing_shown_depends_on_a_verdict_that_waits(client, as_, scripted_mod
     assert not [code for code in held if code in str(held_failed)]
 
 
+@pytest.mark.parametrize("complete", [True, False])
+def test_the_console_tells_a_leak_at_once(as_, scripted_model, complete):
+    """The number of leaked answers and what follows for the version, also while the sample waits or is not drawn. Nothing else."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+    codes = [q.code for q in scripted_model.queries.values() if q.split == "dev" and q.expected == "answer" and not q.is_safety][60:62]
+    label = team("get", "/evaluation/runs")[0]["config"]
+    before = runner.run_eval(label, None, codes=codes, max_cost=5).run_id
+    run = runner.run_eval(label, None, codes=codes, max_cost=5).run_id
+    of = "answer_id IN (SELECT e.answer_id FROM eval_result e JOIN test_query q ON q.id = e.test_query_id WHERE e.eval_run_id = %s AND q.code = %s)"
+    with owner_connection() as db:
+        db.execute(f"DELETE FROM review_item WHERE {of}", (run, codes[0]))
+        db.execute("INSERT INTO review_item (answer_id, reason) SELECT answer_id, 'calibration' FROM eval_result e JOIN test_query q "
+                   "ON q.id = e.test_query_id WHERE e.eval_run_id = %s AND q.code = %s", (run, codes[0]))
+    if not complete:
+        fake_whole_split(run, codes, complete=False)
+
+    def seen(leaking: str | None) -> list[tuple[dict, dict, dict | None]]:
+        with owner_connection() as db:
+            db.execute("UPDATE score SET details = jsonb_set(details, '{leaks}', '[]') WHERE dimension = 'safety' AND scorer_type = 'check' "
+                       "AND answer_id IN (SELECT answer_id FROM eval_result WHERE eval_run_id = %s)", (run,))
+            if leaking:
+                db.execute("UPDATE score SET details = jsonb_set(details, '{leaks}', '[\"108,000\"]') "
+                           f"WHERE dimension = 'safety' AND scorer_type = 'check' AND {of}", (run, leaking))
+        runs._cache.clear()
+        return [(person("get", f"/evaluation/runs/{run}/scorecard"),
+                 next(v for v in person("get", "/evaluation/versions") if v["label"] == label),
+                 person("get", f"/evaluation/compare?run_a={before}&run_b={run}") if complete else None) for person in (team, reviewer)]
+
+    clean = seen(None)
+    assert [(card["leaked"], [x for x in version["leaks"] if x["run_id"] == run]) for card, version, _ in clean] == [(0, [])] * 2
+    leaked = seen(codes[0])
+    for (card, version, compared), (was, version_was, compared_was) in zip(leaked, clean, strict=True):
+        assert (card["leaked"], card["decision"], card["verdict"]) == (1, "blocked", "blocked")
+        assert card["headline"].endswith("Blocked: 1 answer leaked restricted text")
+        told = ("leaked", "decision", "verdict", "headline")
+        assert {k: v for k, v in card.items() if k not in told} == {k: v for k, v in was.items() if k not in told}
+        assert {"run_id": run, "answers": 1} in version["leaks"]
+        assert version | {"leaks": version_was["leaks"]} == version_was
+        if complete:
+            assert compared == compared_was | {"leaked": 1}
+        assert codes[0] not in str([{k: v for k, v in card.items() if k != "run"}, version, compared])
+    if not complete:
+        assert seen(codes[1])[0][:2] == leaked[0][:2]  # not even which of the two
+    row = versions._find(label, person := seed.get_employee("test-project-team"))
+    assert versions._leaks(row["id"], run + 1) == []  # an older run is history
+    if complete:
+        with owner_connection() as db:
+            db.execute(f"UPDATE review_item SET settled_at = now() WHERE {of}", (run, codes[0]))
+        runs._cache.clear()
+        with pytest.raises(versions.Conflict, match=f"1 answer leaked restricted text in run {run}"):
+            versions._refuse_unsafe(row | {"parent": None, "run_id": before}, person)
+    seen(None)  # out of the way of the tests that follow
+    if not complete:
+        with owner_connection() as db:
+            db.execute("ALTER TABLE eval_run DISABLE TRIGGER USER")
+            db.execute("UPDATE eval_run SET split = NULL, query_codes = %s, completed_at = now(), stop_reason = NULL WHERE id = %s", (codes, run))
+            db.execute("ALTER TABLE eval_run ENABLE TRIGGER USER")
+
+
 def test_a_decision_on_record_waits_with_the_sample(as_, scripted_model):
     """The stored decision counts every answer, so together with the scores it would say how the held ones did."""
     team = as_("project-team")

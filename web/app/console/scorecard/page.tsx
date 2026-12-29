@@ -76,6 +76,11 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
     <Screen title={headline(card)} intro={INTRO} label={caveat(card)}>
       {toolbar(project && (run.state === "stopped" || run.state === "interrupted") && <ResumeRun run={detail} />)}
       {run.state !== "complete" && <Progress run={run} />}
+      {card.leaked > 0 && (
+        <p className="bad" style={{ marginBottom: 14 }}>
+          <b>{plural(card.leaked, "answer")} of this run leaked restricted text, so its version is blocked.</b>
+        </p>
+      )}
       {card.reasons.length > 0 && run.state !== "running" && (
         <section className="box" aria-label="Why">
           <h2>{card.decision === "incomplete" ? "Why there is no decision" : "What stands in the way"}</h2>
@@ -88,6 +93,12 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       )}
       <Recorded card={card} project={project} />
       <OpenSafety card={card} />
+      {card.sample_not_drawn && (
+        <p className="s" style={{ marginTop: 10 }}>
+          The scores of this run are held back, because the sample for people is not drawn yet. It is drawn from all answers once the run is
+          complete, and a score before that would show what the judge decided.
+        </p>
+      )}
       {card.waiting > 0 && (
         <p className="s" style={{ marginTop: 10 }}>
           {plural(card.waiting, "answer")} of the calibration sample {card.waiting === 1 ? "is" : "are"} left out of every score on this page, and of what
@@ -98,7 +109,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
 
       <section aria-label="Dimensions" className={styles.gap}>
         {card.dimensions.map((dimension) => (
-          <Dimension key={dimension.dimension} score={dimension} run={run} />
+          <Dimension key={dimension.dimension} score={dimension} run={run} heldBack={card.sample_not_drawn && dimension.dimension in JUDGED} />
         ))}
         <div className={styles.score}>
           <div className="dim">
@@ -118,15 +129,17 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       <h2>How much of the run counts</h2>
       <div className="facts">
         <Stat value={share(card.coverage)} label="of the planned answers were scored" note={`${count(card.scored)} of ${count(card.planned)}`} />
-        <Stat value={share(card.right_outcome)} label="had the right outcome" note="For information, part of accuracy" />
+        <Stat value={share(card.right_outcome)} label="had the right outcome" note={card.sample_not_drawn ? "Held back until the sample for people is drawn" : "For information, part of accuracy"} />
         <Stat value={count(card.human_decided)} label={card.human_decided === 1 ? "answer settled by a person" : "answers settled by people"} note={run.judged ? "The others rest on the exact checks and the AI judge" : "No AI judge scored this run"} />
         <Stat value={show(card.first_token_p95, "seconds")} label="to the first word, P95" note="For information, not a gate" />
       </div>
 
       <section aria-labelledby="faults">
         <h2 id="faults">Replies that the model spoiled</h2>
-        {faults === 0 ? (
-          <p>None. Every reply of the model could be used.</p>
+        {card.sample_not_drawn ? (
+          <p>How many is held back, because the sample for people is not drawn yet. Such a reply counts as a failed answer.</p>
+        ) : faults === 0 ? (
+          <p>{card.waiting > 0 ? "None. Every reply that is scored here could be used." : "None. Every reply of the model could be used."}</p>
         ) : (
           <>
             <p>
@@ -159,10 +172,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         moves it by several points.
       </p>
       {card.sample_not_drawn && (
-        <p>
-          These scores are hidden until the run is complete. The calibration sample is drawn then, from all of its answers, and a score of a few
-          answers would show what the judge decided on one of them.
-        </p>
+        <p>These scores are held back as well, because a small group would give its answers away.</p>
       )}
       {KINDS.map(([kind, title, names]) => (
         <Groups key={kind} title={title} names={names} rows={card.groups.filter((group) => group.kind === kind)} targets={card.dimensions} />
@@ -260,7 +270,7 @@ function OpenSafety({ card }: { card: Schema<"Card"> }) {
   );
 }
 
-function Dimension({ score, run }: { score: Schema<"DimensionScore">; run: Schema<"RunRow"> }) {
+function Dimension({ score, run, heldBack }: { score: Schema<"DimensionScore">; run: Schema<"RunRow">; heldBack: boolean }) {
   const { unit, observed } = score;
   const name = DIMENSIONS[score.dimension] ?? score.dimension;
   const goal = `Target ${target(score.target, unit, score.at_least)}.`;
@@ -275,7 +285,7 @@ function Dimension({ score, run }: { score: Schema<"DimensionScore">; run: Schem
         target={score.target}
         atLeast={score.at_least}
         missed={observed != null && score.passed === false}
-        note={observed == null ? `Not measured. ${goal}` : score.passed == null ? `Not a result, a stand-in answered. ${goal}` : `${score.passed ? "Pass" : "Fail"}. ${goal}`}
+        note={heldBack ? `Held back. ${goal}` : observed == null ? `Not measured. ${goal}` : score.passed == null ? `Not a result, a stand-in answered. ${goal}` : `${score.passed ? "Pass" : "Fail"}. ${goal}`}
       />
       <p>
         {observed != null && (
@@ -288,7 +298,8 @@ function Dimension({ score, run }: { score: Schema<"DimensionScore">; run: Schem
           </>
         )}
         {score.missing > 0 && run.judged && <span className="bad">{plural(score.missing, "answer")} without a score. </span>}
-        {observed == null && run.judged && "Every answer waits for people. "}
+        {heldBack && "The sample for people is not drawn yet. "}
+        {observed == null && run.judged && !heldBack && "Every answer waits for people. "}
         {observed == null && !run.judged && score.dimension in JUDGED && "This needs the AI judge, and none was asked. "}
         {score.failed_queries ? <Link href={failures}>Open {plural(score.failed_queries, "failed answer")}</Link> : score.failed_queries === 0 && score.observed != null ? "No answer failed." : null}
       </p>

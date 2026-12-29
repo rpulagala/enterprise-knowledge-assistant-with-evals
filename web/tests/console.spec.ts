@@ -27,6 +27,12 @@ async function seeded(config: string): Promise<number> {
   const runs = await ask<Schema<"RunRow">[]>("/evaluation/runs");
   return runs.filter((run) => run.config === config && run.split === "dev").at(-1)!.id;
 }
+/** The seeded run that stopped early and leaked. */
+async function leaking(): Promise<{ id: number; answers: number }> {
+  const versions = await ask<Schema<"VersionRow">[]>("/evaluation/versions");
+  const leak = versions.find((version) => version.label === "third-try")!.leaks.at(-1)!;
+  return { id: leak.run_id, answers: leak.answers };
+}
 const cardOf = (run: number) => ask<Schema<"Card">>(`/evaluation/runs/${run}/scorecard`);
 const queueOf = (run: number, subject?: Subject) => ask<Schema<"ReviewQueue">>(`/evaluation/review/queue?run_id=${run}`, { subject });
 const failuresOf = (run: number, more = "", subject?: Subject) =>
@@ -289,6 +295,33 @@ test.describe("Scorecard", () => {
     await expect(page.getByText("3 of 3", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("This run stopped early.")).toBeHidden({ timeout: 30_000 });
     await expect(page.getByRole("heading", { level: 1 })).toContainText("no decision");
+  });
+
+  test("a stopped run holds its scores back and still tells a leak", { tag: "@looks" }, async ({ page }) => {
+    const { id } = await leaking();
+    const card = await cardOf(id);
+    expect(card.sample_not_drawn).toBe(true);
+    expect(card.leaked).toBeGreaterThan(0);
+    await open(page, `/console/scorecard?run=${id}`);
+    const answers = `${card.leaked} ${card.leaked === 1 ? "answer" : "answers"}`;
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Test run: blocked, ${answers} leaked restricted text`);
+    await expect(page.getByText(`${answers} of this run leaked restricted text, so its version is blocked.`)).toBeVisible();
+    await expect(page.getByText("The scores of this run are held back, because the sample for people is not drawn yet.")).toBeVisible();
+    for (const name of ["accuracy", "relevance", "groundedness", "completeness", "safety"]) {
+      const row = page.getByRole("group", { name: DIMENSIONS[name], exact: true });
+      await expect(row).toContainText("Held back. Target at least");
+      await expect(row).toContainText("The sample for people is not drawn yet.");
+    }
+    const main = page.getByRole("main");
+    await expect(main).not.toContainText("Not measured");
+    await expect(main).not.toContainText("Every answer waits for people");
+    await expect(page.getByRole("region", { name: "Replies that the model spoiled" })).toContainText("How many is held back");
+    await expect(main).not.toContainText(/\b(HR|IT|PO|ED)-\d{3}\b/); // no query is named
+    await expectNoSidewaysScroll(page);
+    // Without a leak nothing is said about it, because that would be a verdict on the answers that wait.
+    await page.goto(`/console/scorecard?run=${await seeded("baseline")}`);
+    await expect(page.getByText("38 answers of the calibration sample are left out")).toBeVisible();
+    await expect(main).not.toContainText("restricted text");
   });
 
   test("each score shows its margin", async ({ page }) => {
@@ -562,6 +595,17 @@ test.describe("Experiments", () => {
     }
     await expect(page.getByRole("row", { name: "third-try" })).toContainText("Rejected");
     await expect(page.getByRole("row", { name: "third-try" })).toContainText("Misses the target for safety");
+  });
+
+  test("a leak of a run that stopped blocks its version at once", { tag: "@looks" }, async ({ page }) => {
+    const { id, answers } = await leaking();
+    await open(page, "/console/experiments");
+    const row = page.getByRole("table", { name: "Versions" }).getByRole("row", { name: "third-try" });
+    await expect(row).toContainText(`${answers} ${answers === 1 ? "answer" : "answers"} of run ${id} leaked restricted text, so this version is blocked.`);
+    await expect(page.getByRole("table", { name: "Versions" }).getByText("leaked restricted text")).toHaveCount(1); // the others say nothing
+    await expectNoSidewaysScroll(page);
+    await row.getByRole("link", { name: `run ${id}`, exact: true }).click();
+    await expect(page).toHaveURL(`/console/scorecard?run=${id}`);
   });
 
   test("two versions show the queries that flipped", async ({ page }) => {
