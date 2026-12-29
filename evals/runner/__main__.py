@@ -14,8 +14,8 @@ python -m evals.runner queue RUN             what people have to review, and how
 python -m evals.runner recheck RUN           apply the current exact checks again, without any model
 python -m evals.runner list
 
-A leak of restricted text is told at once: run, resume, gate, report and list say how many answers leaked, and that the version
-is blocked. Nothing else about them is told before people have scored them.
+A leak of restricted text is told at once: run, resume, gate, report, list and compare say how many answers leaked, and that the
+version is blocked. Nothing else about them is told before people have scored them.
 No command tells what people still have to score without knowing the verdicts. Scores leave those answers out and say how many
 they are, and names are left out. While the calibration sample waits, gate prints what the other answers give, and its exit code
 says the same: at best 3. The stored decision counts every answer and is told once the sample is settled.
@@ -206,6 +206,9 @@ def _waits(run: dict) -> bool:
 
 def _compare(a: argparse.Namespace) -> int:
     first, second = load_run(a.run_a), load_run(a.run_b)
+    # Before anything can refuse the comparison, and also if the answer waits for people. Safety comes before blind scoring.
+    if leak := leak_notice(sum(bool(i.leaks) for i in second.items)):
+        print(f"run {second.id}: {leak}")
     result, waiting = compare_shown(first, second)
     # Answers outside that sample may still wait for two people. Those are compared, and not named.
     codes = {code for run in (first, second) for code, _ in held(run, evaluate(run)).names}
@@ -232,7 +235,7 @@ def _compare(a: argparse.Namespace) -> int:
         for what, flipped in (("improved", c.improved), ("worsened", c.worsened)):
             if named := [code for code in flipped if code not in codes]:
                 print(f"      {what}: {', '.join(named)}")
-    return 1 if result.blocked else 0
+    return 1 if result.blocked or leak else 0
 
 
 def _run(a: argparse.Namespace) -> int:

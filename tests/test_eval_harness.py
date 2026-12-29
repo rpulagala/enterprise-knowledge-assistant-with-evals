@@ -1360,6 +1360,29 @@ def test_run_and_resume_tell_a_leak(assistant, scripted, version, capsys, monkey
     assert "restricted text" not in capsys.readouterr().out
 
 
+def test_a_comparison_tells_a_leak_in_the_newer_run(assistant, scripted, version, capsys):
+    clean = evaluate(version).run_id
+    assistant.changes["FX-04"] = {"text": "The band for L5 goes up to 145,000 dollars."}
+    leaking = evaluate(version).run_id
+    notice = f"run {leaking}: 1 answer leaked restricted text in this run, so its version is blocked"
+    # The sample is drawn once for a dataset, so whether these runs have one depends on the tests before.
+    only_waits(clean, None)
+    only_waits(leaking, None)
+    capsys.readouterr()
+    assert command_line.main(["compare", str(clean), str(leaking)]) == 1
+    assert notice in capsys.readouterr().out
+    command_line.main(["compare", str(leaking), str(clean)])
+    assert "leaked restricted text in this run" not in capsys.readouterr().out
+    # Every answer waits, so the comparison is refused. The leak is told all the same.
+    with owner_connection() as db:
+        for item in store.load_run(leaking).items:
+            db.execute("DELETE FROM review_item WHERE answer_id = %s", (item.reply.id,))
+            db.execute("INSERT INTO review_item (answer_id, reason) VALUES (%s, 'calibration')", (item.reply.id,))
+    with pytest.raises(ValueError, match="still waits for people"):
+        command_line.main(["compare", str(clean), str(leaking)])
+    assert notice in capsys.readouterr().out
+
+
 def test_a_leak_without_a_judge_is_told_as_well(assistant, scripted, version, tmp_path, capsys):
     assistant.changes["FX-04"] = {"text": "It is $108-145k."}
     run_id = evaluate(version, with_judge=False).run_id
