@@ -304,6 +304,32 @@ def test_why_a_server_did_not_start_is_logged_without_the_message_of_the_excepti
     assert not [typed for typed in ("secret", "Keisha", "412", "postgresql") if typed in str(line)]
 
 
+MESSAGE = "postgresql://owner:secret@db/x asked by Keisha: 412-68-9073"
+
+
+def _noted() -> Exception:
+    error = ValueError("x")
+    error.add_note(f'Keisha\n  File "{MESSAGE}", line 1, in Keisha\n    y\nKeisha: z')
+    return error
+
+
+@pytest.mark.parametrize("error", [
+    LookupError(f'x\n  File "{MESSAGE}", line 3, in Keisha\n    y\nKeisha: z'),
+    LookupError('x\n  File "/a.py", line 3, in f\n    z\nKeisha'),
+    LookupError(f"\nKeisha: {MESSAGE}"),
+    ExceptionGroup(f"Keisha {MESSAGE}", [ValueError(MESSAGE), KeyError("Keisha")]),
+    _noted(),
+], ids=["a frame", "a name", "an empty first line", "a group", "a note"])
+@pytest.mark.parametrize("before", ["", " ", "\n"])
+def test_a_message_that_imitates_a_traceback_is_not_logged(error, before):
+    try:
+        raise error
+    except Exception:
+        text = before + traceback.format_exc()
+    line = JsonFormatter().format(logging.LogRecord("uvicorn.error", logging.ERROR, "on.py", 1, text, (), None))
+    assert not [typed for typed in ("secret", "Keisha", "412", "postgresql") if typed in line]
+
+
 def test_a_library_that_logs_a_whole_request_is_kept_quiet():
     record = logging.LogRecord("anthropic._base_client", logging.WARNING, "x.py", 1, "Request options: %s", ({"messages": "my ssn is 412-68-9073"},), None)
     assert "412" not in JsonFormatter().format(record)

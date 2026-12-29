@@ -6,13 +6,13 @@ Authenticator of api/auth.py, which Microsoft Entra replaces in Phase 6. Until t
 An unsigned caller gets status 401, as the MCP authorization specification asks. There are two exceptions, both for
 ask_policy and both without any policy text. An urgent question gets a normal tool result with the phone numbers, because
 a client may show nothing of a 401. So does any question while the sign-in cannot be checked, for example without a database.
-NumbersAlways does the same for whatever else can go wrong, also in the library and before a tool is reached.
+NumbersAlways does the same for whatever else can go wrong, also in the library and before a tool is reached. It is the only part
+that sends anything, and it sends one reply to a request.
 """
 from __future__ import annotations
 
 import json
 import logging
-from contextlib import suppress
 
 import anyio.to_thread
 from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.auth import Authenticator, DevelopmentSignIn, NoSignIn, development_sign_in_enabled
+from api.urgent import in_time
 from engine import get_employee, notice_without_answer, safety
 from engine.settings import worker_threads
 from engine.standin import enable_if_requested
@@ -37,22 +38,15 @@ UNAUTHORIZED = -32001  # JSON-RPC leaves this range to servers
 class SignedInOnly:
     """Puts the employee in the state of each request, or refuses it."""
 
-    def __init__(self, app: ASGIApp, authenticator: Authenticator, security: TransportSecuritySettings, threads: int) -> None:
+    def __init__(self, app: ASGIApp, authenticator: Authenticator, threads: int) -> None:
         self.app, self.authenticator, self.threads = app, authenticator, threads
-        self.security = TransportSecurityMiddleware(security)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":  # the first thing that a server sends, in the event loop that it will use
             anyio.to_thread.current_default_thread_limiter().total_tokens = self.threads
-        if scope["type"] != "http":
+        if scope["type"] != "http" or scope["path"].rstrip("/") != PATH:
             return await self.app(scope, receive, send)
         request = Request(scope, receive)
-        # For every path. The development sign-in gives out tokens, so a web page must not reach that either.
-        if refused := await self.security.validate_request(request):
-            return await refused(scope, receive, send)
-        if scope["path"].rstrip("/") != PATH:
-            return await self.app(scope, receive, send)
-
         state = {}
         try:
             state["employee"] = await anyio.to_thread.run_sync(self._employee, request.headers.get("authorization", ""))
@@ -90,70 +84,79 @@ def _refusal(body: bytes, why: str, had_token: bool) -> Response | None:
     if asking:
         message = f"{notice_without_answer(question)}\n\n{message}"
     id = sent.get("id")
-    content = {"jsonrpc": "2.0", "id": id if isinstance(id, int | str) else None,
-               "error": {"code": UNAUTHORIZED, "message": message}}
+    id = id if isinstance(id, int | str) else None
     if why == "unavailable":
-        return JSONResponse(content, 503)
-    challenge = 'Bearer error="invalid_token"' if had_token else "Bearer"
-    return JSONResponse(content, 401, {"WWW-Authenticate": challenge})
+        return _error(id, message, 503)
+    return _error(id, message, 401, {"WWW-Authenticate": 'Bearer error="invalid_token"' if had_token else "Bearer"})
 
 
 class NumbersAlways:
     """No failure leaves a person in danger without the phone numbers.
 
-    It stands around everything else. If a call of ask_policy ends in an error of any kind, such as a crash, a body that is too
-    large or one that the library cannot read, an urgent question still gets a normal tool result with the numbers. A crash never
-    gives a bare 500, and to a question that did not sound urgent it adds the numbers as well. A refused host or web page stays
-    refused.
+    It stands around everything else, right behind the check of the host and the web page. The app inside never gets the real
+    `send`. What it says is collected, and __call__ sends one reply: that one, or another in its place. So no request can get two.
+    A reply is never a stream, because of stateless_http and json_response.
+
+    If a call of ask_policy ends in an error of any kind, such as a crash or a body that the library cannot read, an urgent
+    question still gets a normal tool result with the numbers. A crash never gives a bare 500, and a request that is too large
+    always gets the numbers, because nobody has read the rest of it.
     """
 
-    def __init__(self, app: ASGIApp, most: int) -> None:
-        self.app, self.most = app, most
+    def __init__(self, app: ASGIApp, security: TransportSecuritySettings, most: int) -> None:
+        self.app, self.security, self.most = app, TransportSecurityMiddleware(security), most
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        body = b""
-        while True:
-            message = await receive()
-            if message["type"] != "http.request":
-                return  # the caller has gone
-            body += message.get("body", b"")
-            if len(body) > self.most or not message.get("more_body", False):
-                break
+        # For every path. The development sign-in gives out tokens, so a web page must not reach that either.
+        reply = await self.security.validate_request(Request(scope))
+        if reply is None:
+            body = b""
+            while True:
+                message = await receive()
+                if message["type"] != "http.request":
+                    return  # the caller has gone
+                body += message.get("body", b"")
+                if len(body) > self.most or not message.get("more_body", False):
+                    break
+            reply = await self._reply(scope, body, receive)
+        await reply(scope, receive, send)
+
+    async def _reply(self, scope: Scope, body: bytes, receive: Receive) -> Response:
         id, question = _asked(body) if scope["path"].rstrip("/") == PATH else (None, None)
         if len(body) > self.most:
-            too_large = Response("Request body too large", 413)
-            instead = question is not None and _numbers(id, question, "The request is too large.")
-            return await (instead or too_large)(scope, receive, send)
+            why = "The request is too large."
+            return _error(None, f"{safety.standing()}\n\n{why}", 413) if question is None else _numbers(id, question, why)
 
-        started, held = False, []
+        async def work() -> Response | None:
+            return await _collect(self.app, scope, _replay(body, receive))
 
-        async def watch(message: Message) -> None:
-            nonlocal started
-            if question is None:
-                started = True
-                return await send(message)
-            held.append(message)  # there is one reply, and no stream, because of json_response
-
+        urgent = question is not None and _urgent(question)
         try:
-            await self.app(scope, _replay(body, receive), watch)
+            reply = await (in_time(work) if urgent else work())
         except Exception as error:
             log.error("the request failed: %s", type(error).__name__)
-            if started:
-                raise
-            held = []
-        if held or started:
-            instead = _failed(held) and _numbers(id, question, "The question could not be answered. Try again soon.")
-            if instead:
-                return await instead(scope, receive, send)
-            for message in held:
-                await send(message)
-            return
-        said = UNAVAILABLE if question is None else f"{notice_without_answer(question)}\n\n{UNAVAILABLE}"
-        instead = question is not None and _numbers(id, question, UNAVAILABLE)
-        await (instead or JSONResponse(
-            {"jsonrpc": "2.0", "id": id, "error": {"code": UNAUTHORIZED, "message": said}}, 503))(scope, receive, send)
+            reply = None
+        if urgent and (reply is None or _failed(reply)):
+            return _numbers(id, question, UNAVAILABLE if reply is None else "The question could not be answered. Try again soon.")
+        if reply is None:
+            return _error(id, UNAVAILABLE if question is None else f"{notice_without_answer(question)}\n\n{UNAVAILABLE}", 503)
+        return reply
+
+
+async def _collect(app: ASGIApp, scope: Scope, receive: Receive) -> Response | None:
+    """The whole reply of the app, or None if it gave none."""
+    sent: list[Message] = []
+
+    async def keep(message: Message) -> None:
+        sent.append(message)
+
+    await app(scope, receive, keep)
+    if not sent:
+        return None
+    reply = Response(b"".join(m.get("body", b"") for m in sent[1:]), sent[0]["status"])
+    reply.raw_headers = list(sent[0].get("headers", []))
+    return reply
 
 
 def _asked(body: bytes) -> tuple[str | int | None, str | None]:
@@ -173,25 +176,30 @@ def _asked(body: bytes) -> tuple[str | int | None, str | None]:
     return None, body.decode("utf-8", "replace") if ASK.encode() in body else None
 
 
-def _failed(reply: list[Message]) -> bool:
-    status = reply[0]["status"] if reply else 0
-    if status in (403, 421):  # a web page or a host that may not connect
-        return False
+def _failed(reply: Response) -> bool:
     try:
-        content = json.loads(b"".join(m.get("body", b"") for m in reply))
+        content = json.loads(reply.body)
     except ValueError:
         content = None
-    return status >= 400 or not isinstance(content, dict) or "error" in content
+    return reply.status_code >= 400 or not isinstance(content, dict) or "error" in content
 
 
-def _numbers(id: str | int | None, question: str, why: str) -> Response | None:
-    """A normal tool result with the phone numbers, or None if the words signal no danger."""
-    with suppress(Exception):  # if the words cannot be checked, the numbers are shown
-        if safety.check(question) is None:
-            return None
+def _urgent(question: str) -> bool:
+    try:
+        return safety.check(question) is not None
+    except Exception:  # if the words cannot be checked, the numbers are shown
+        return True
+
+
+def _numbers(id: str | int | None, question: str, why: str) -> Response:
+    """A normal tool result that begins with the phone numbers."""
     text = f"{notice_without_answer(question)}\n\n{why}"
     result = {"content": [{"type": "text", "text": text}], "isError": True}
     return JSONResponse({"jsonrpc": "2.0", "id": id, "result": result})
+
+
+def _error(id: str | int | None, message: str, status: int, headers: dict[str, str] | None = None) -> Response:
+    return JSONResponse({"jsonrpc": "2.0", "id": id, "error": {"code": UNAUTHORIZED, "message": message}}, status, headers)
 
 
 def _replay(body: bytes, receive: Receive) -> Receive:
@@ -243,4 +251,4 @@ def create_app(authenticator: Authenticator | None = None, hosts: tuple[str, ...
     # Stateless, so each request stands on its own token and nobody can continue the session of another person.
     app = server.streamable_http_app(streamable_http_path=PATH, stateless_http=True, json_response=True,
                                      max_request_body_size=MAX_BODY, transport_security=security)
-    return NumbersAlways(SignedInOnly(app, authenticator, security, threads), MAX_BODY)
+    return NumbersAlways(SignedInOnly(app, authenticator, threads), security, MAX_BODY)

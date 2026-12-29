@@ -33,6 +33,7 @@ from evals.judges import JUDGE_HASH, JudgeError, Material, judge, scorer_name
 from evals.runner.causes import assign_causes
 from evals.runner.checks import Restricted, leak_check, restricted_for, run_checks, split_notice
 from evals.runner.estimate import Estimate, estimate, judge_calls
+from evals.runner.held import leak_notice
 from evals.runner.review import build_queue
 from evals.runner.scoring import JUDGED, Spend, judge_applies, scorecard
 from evals.runner.store import (
@@ -378,7 +379,11 @@ def _work(
     except BaseException as error:
         with suppress(Exception), owner_connection() as db:  # the first error is the one to report
             record(db, "eval_run_ended", run_id, "interrupted", type(error).__name__)
+        with suppress(Exception):  # nobody may see a summary of this run
+            if notice := leak_notice(load_run(run_id).leaked):
+                announce(notice)
         raise
+    causes = assign_causes(run_id)
     with owner_connection() as db:
         lock_run(db, run_id)
         if reason is None:
@@ -387,8 +392,7 @@ def _work(
             db.execute("UPDATE eval_run SET stop_reason = %s WHERE id = %s", (reason, run_id))
         record(db, "eval_run_ended", run_id, "stopped" if reason else "complete", reason)
         clear_decision(db, run_id, "answers arrived after the decision")
-    causes = assign_causes(run_id)
-    queued = build_queue(run_id)
+        queued = build_queue(run_id, db=db)
     return _summary(run_id, reason, cost, causes, queued)
 
 

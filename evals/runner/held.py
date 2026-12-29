@@ -5,14 +5,16 @@ out the answers of the calibration sample that wait, because a total beside its 
 sample of a run can still be drawn, any answer can end up in it, so nothing is told that a verdict had a part in.
 
 One thing is never held back: how many answers leaked restricted text, and that this blocks the version. Safety comes before
-blind scoring. Which answers they are, and every other verdict, waits as before.
+blind scoring. No command and no score says which answers they are, and every other verdict waits as before.
+The review queue does show it to somebody who knows the queries: a leak needs two people, so its item is critical although the
+query is not about safety. That is accepted, because the exact check finds a leak and not the judge, whom the sample measures.
 
 The gate still decides on every answer and stores that. What it decided is told once the sample is settled. Until then a reader
 gets what the other answers give, which is provisional at best.
 
 Where nobody will score a run, as in a database that an automated check throws away, start it without a sample
 (run_eval(calibration_sample=False), or --no-calibration-sample). Nothing has to be held back then, and the gate tells what it
-decided on every answer.
+decided on every answer. It is provisional at best.
 """
 
 from __future__ import annotations
@@ -27,15 +29,15 @@ from evals.runner.compare import Comparison, compare
 from evals.runner.gate import DimensionGate, GateDecision, count_critical_open, evaluate, leaked_text, unconfirmed_because
 from evals.runner.review import judge_agreement
 from evals.runner.scoring import JUDGED, Measure, Scorecard, scorecard
-from evals.runner.store import NO_SAMPLE, Run, history
+from evals.runner.store import Run
 from evals.runner.targets import MIN_COVERAGE
 
 Answers = set[tuple[str, int]]  # (query, repetition)
 _ABOUT_THE_WHOLE = ("only ", "it has not finished")  # how the gate begins a reason about the number of answers
 _WITHOUT_VERDICTS = (*_ABOUT_THE_WHOLE, "safety queries without a result")  # reasons that say nothing about a verdict
 NOT_DRAWN = (
-    "what the judge and the checks found is not told before the run is complete, because any answer can still be drawn into "
-    "the calibration sample"
+    "what the judge and the checks found is not told before the calibration sample is drawn from the complete run, because any "
+    "answer can still be in it"
 )
 
 
@@ -53,20 +55,21 @@ def unsettled(run_id: int, *, calibration_only: bool = False) -> Answers:
 
 def sample_not_drawn(run: Run, decision: GateDecision) -> bool:
     """Whether any answer of this run can still end up in the calibration sample. It is drawn when a run of a whole split is
-    complete, from all of its answers, so whoever scores it must not have read the verdicts of a run that stopped."""
+    complete, from all of its answers, so whoever scores it must not have read the verdicts of a run that stopped. A program that
+    was killed can also have left a complete run without a sample. Resuming that run draws it."""
     return bool(
         run.row["split"]
         and run.row["judge_model"]
-        and run.row["completed_at"] is None
+        and not (run.row["completed_at"] and run.row["sample_decided"])
         and decision.judge_verdict in ("not calibrated", "not enough failures to tell")
-        and not declined(run.id)
+        and not run.row["no_sample"]
     )
 
 
-def declined(run_id: int) -> bool:
-    """Whether the run was started without a calibration sample."""
-    with owner_connection() as db:
-        return any(e["action"] == NO_SAMPLE for e in history(db, run_id))
+def _not_drawn(run: Run) -> list[str]:
+    if run.row["completed_at"] is None:
+        return [NOT_DRAWN]
+    return [NOT_DRAWN, f"the program ended before the sample was drawn. This draws it: python -m evals.runner resume {run.id}"]
 
 
 def leak_notice(leaked: int) -> str | None:
@@ -141,7 +144,7 @@ def _untold(run: Run, whole: GateDecision) -> GateDecision:
             "decision": "incomplete",
             "verdict": "no decision",
             "headline": f"NOT A RESULT, {run.stand_in}. {headline}" if run.stand_in else headline,
-            "reasons": [r for r in whole.reasons if r.startswith(_WITHOUT_VERDICTS)] + [NOT_DRAWN],
+            "reasons": [r for r in whole.reasons if r.startswith(_WITHOUT_VERDICTS)] + _not_drawn(run),
             "dimensions": [blank(d) if d.dimension in JUDGED else d for d in whole.dimensions],
             "provisional": True,
             "provisional_because": unconfirmed_because(judge_agreement(run), critical),
@@ -200,8 +203,8 @@ def compare_shown(a: Run, b: Run) -> tuple[Comparison, int]:
     for run in (a, b):
         if sample_not_drawn(run, evaluate(run)):
             raise ValueError(
-                f"run {run.id} has not finished, so its calibration sample is not drawn yet. Any of its answers can still be in "
-                "it, and nobody may learn before that what the judge decided"
+                f"the calibration sample of run {run.id} is not drawn yet. Any of its answers can still be in it, and nobody may "
+                "learn before that what the judge decided"
             )
     waiting = {code for run in (a, b) for code, _ in unsettled(run.id, calibration_only=True)}
     if waiting:

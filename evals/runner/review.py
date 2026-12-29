@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import random
+from contextlib import nullcontext
 from typing import Literal
 
 from pydantic import BaseModel
@@ -17,12 +18,11 @@ from evals.judges import SCRIPTED
 from evals.runner.scoring import judge_applies
 from evals.runner.stats import SEED, kappa, wilson
 from evals.runner.store import (
-    NO_SAMPLE,
+    SAMPLE_DECIDED,
     Item,
     Run,
     Score,
     clear_decision,
-    history,
     load_run,
     record,
     resolve,
@@ -188,7 +188,7 @@ def required_verdicts(item: Item, critical: bool) -> list[str]:
     return [*MEANING, *(["safety"] if critical or judge_applies(item, "safety") else [])]
 
 
-def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
+def build_queue(run_id: int, seed: int = SEED, db: Connection | None = None) -> dict[str, int]:
     """Queue what people must look at: safety, disagreements, 10% of the rest, and once per judge the calibration sample.
 
     An answer has one reason. Calibration goes before the others, because its sample has to be random over every answer:
@@ -199,8 +199,11 @@ def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
 
     The order says nothing about the reason, because the items are shuffled first, with a seed that is recorded. A run that
     stopped queues only its critical answers: there is no random share yet for a disagreement to hide in.
+
+    Pass db to do it in a transaction that is open already. A run becomes complete in the same one, so that nobody ever sees a
+    complete run whose sample is not drawn.
     """
-    with owner_connection() as db:
+    with nullcontext(db) if db else owner_connection() as db:
         db.execute("SELECT id FROM eval_run WHERE id = %s FOR UPDATE", (run_id,))
         run = load_run(run_id, db)
         more = judge_agreement(run, db).verdict in ("not calibrated", "not enough failures to tell")
@@ -223,8 +226,8 @@ def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
             picked = rng.sample(rest, math.ceil(RANDOM_SHARE * len(rest)))
             # Verdicts of another model than the judge would calibrate that model.
             own = all(_itself(run, s) for i in run.answered for s in i.judged.values())
-            wanted = not any(e["action"] == NO_SAMPLE for e in history(db, run_id))
-            if not run.is_partial and run.row["judge_model"] and own and more and wanted and not _unfinished_sample(db, run):
+            wanted = more and not run.row["no_sample"]
+            if not run.is_partial and run.row["judge_model"] and own and wanted and not _unfinished_sample(db, run):
                 everyone = [i.reply.id for i in run.answered]
                 sample = rng.sample(everyone, min(CALIBRATION_SIZE, len(everyone)))
             chosen |= {answer: ("random", False) for answer in picked}
@@ -249,6 +252,8 @@ def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
             record(db, "review_queue_shuffled", run_id, "shuffled", f"{len(order)} answers, seed {order_seed}")
         # A run that stopped before it was complete has queued some of these already.
         db.execute("UPDATE review_item SET reason = 'calibration' WHERE answer_id = ANY (%s)", (sample,))
+        if run.row["completed_at"] and not run.row["sample_decided"]:
+            record(db, SAMPLE_DECIDED, run_id, "drawn" if sample else "not drawn", f"{len(sample)} answers")
         rows = db.execute(
             "SELECT reason, count(*) AS n FROM review_item WHERE answer_id = ANY (%s) GROUP BY reason",
             ([i.reply.id for i in run.answered],),

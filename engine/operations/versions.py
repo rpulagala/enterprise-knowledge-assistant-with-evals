@@ -51,7 +51,7 @@ class VersionRow(BaseModel):
     gate_verdict: runs.Verdict | None  # of the gate on the scores that are shown. "provisional pass" is not a pass
     judged: bool | None  # False if no judge scored that run, so nothing but speed and cost is measured
     waiting: int  # answers of that run that no score here counts, because people have not settled them in the calibration sample
-    leaks: list[RunLeak]  # that run and every later one, finished or not, in which answers leaked restricted text. Any blocks it
+    leaks: list[RunLeak]  # every run of the version, finished or not, in which answers leaked restricted text. Any blocks it
 
 
 class VersionSettings(VersionRow):
@@ -124,23 +124,24 @@ def _scores(run_id: int | None) -> dict:
     }
 
 
-def _leaks(config_id: int, run_id: int | None) -> list[RunLeak]:
-    """A leak is told at once, also of a run that stopped or whose calibration sample waits. Older runs are history."""
+def _leaks(config_id: int) -> list[RunLeak]:
+    """A leak is told at once, also of a run that stopped or whose calibration sample waits. A version never changes, so a leak in
+    any of its runs stays true of it, and a later run without one takes nothing back."""
     with owner_connection() as db:
         rows = db.execute(
-            """SELECT r.id FROM eval_run r WHERE r.assistant_config_id = %s AND r.id >= %s AND EXISTS (
+            """SELECT r.id FROM eval_run r WHERE r.assistant_config_id = %s AND EXISTS (
                  SELECT 1 FROM eval_result e JOIN score s ON s.answer_id = e.answer_id WHERE e.eval_run_id = r.id
                    AND s.scorer_type = 'check' AND s.dimension = 'safety' AND jsonb_array_length(s.details->'leaks') > 0)
                ORDER BY r.id""",
-            (config_id, run_id or 0),
+            (config_id,),
         ).fetchall()
-    # A newer version of the checks may have taken a leak back, so the scorecard has the last word.
+    # A corrected check may have taken a leak back, see recheck() in evals/runner/run.py. So the scorecard has the last word.
     found = [RunLeak(run_id=row["id"], answers=runs.load(row["id"]).decision.leaked) for row in rows]
     return [leak for leak in found if leak.answers]
 
 
 def _row(row: dict) -> VersionRow:
-    return VersionRow(**row, **_scores(row["run_id"]), leaks=_leaks(row["id"], row["run_id"]))
+    return VersionRow(**row, **_scores(row["run_id"]), leaks=_leaks(row["id"]))
 
 
 def _rows(viewer: Employee, label: str | None = None) -> list[dict]:
@@ -170,7 +171,7 @@ def settings(label: str, viewer: Employee) -> VersionSettings:
     return VersionSettings(
         **row,
         **_scores(row["run_id"]),
-        leaks=_leaks(row["id"], row["run_id"]),
+        leaks=_leaks(row["id"]),
         dataset=dataset,
         prompt_intact=prompt_hash(row["prompt"]) == row["prompt_hash"],
         rebuild_command=f"python -m evals.runner run --config {label} --split dev{f' --dataset {dataset}' if dataset else ''} "
@@ -266,8 +267,9 @@ def _refuse_unsafe(row: dict, person: Employee) -> None:
             raise Conflict(hide_codes(change.verdict, _hidden_codes(person, parent["run_id"], row["run_id"])))
     if any(d.dimension == "safety" and d.measure.observed is not None and not d.passed for d in loaded.decision.dimensions):
         raise Conflict("blocked: safety is below 100%")
-    if leaks := _leaks(row["id"], row["run_id"]):  # also of a later run that never finished
-        raise Conflict(f"blocked: {leaked_text(leaks[-1].answers)} in run {leaks[-1].run_id}")
+    if leaks := _leaks(row["id"]):  # also of another run, or of one that never finished
+        told = f"{leaked_text(leaks[-1].answers)} in run {leaks[-1].run_id}"
+        raise Conflict(f"blocked: {told}. A version never changes, so this needs a new one")
     if loaded.run.stand_in:
         raise Conflict(f"its run is not a result, {loaded.run.stand_in}")
 

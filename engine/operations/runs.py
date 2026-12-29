@@ -148,7 +148,7 @@ class Card(BaseModel):
     other answers: the scores, and what the gate says of those. The stored decision of the gate counts every answer."""
 
     run: RunRow
-    leaked: int  # answers that leaked restricted text, held or not. Told at once, and never which. The version is blocked if any
+    leaked: int  # answers that leaked restricted text, held or not. Told at once, and not which. The version is blocked if any
     waiting: int  # answers of the calibration sample that people have not settled. No score here counts them
     sample_not_drawn: bool  # any answer can still be drawn into the sample, so no group and no failure is shown
     headline: Plain
@@ -320,7 +320,10 @@ _ROWS = """
       SELECT 1 FROM pg_locks l WHERE l.locktype = 'advisory' AND l.classid = 7261230 AND l.objid = r.assistant_config_id
         AND l.granted AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS working,
     EXISTS (SELECT 1 FROM eval_result e JOIN review_item i ON i.answer_id = e.answer_id
-            WHERE e.eval_run_id = r.id AND i.reason = 'calibration' AND i.settled_at IS NULL) AS sample_waits
+            WHERE e.eval_run_id = r.id AND i.reason = 'calibration' AND i.settled_at IS NULL) AS sample_waits,
+    EXISTS (SELECT 1 FROM audit_event WHERE target = 'eval_run:' || r.id AND action = 'calibration_decided')
+      OR EXISTS (SELECT 1 FROM eval_result e JOIN review_item i ON i.answer_id = e.answer_id
+                 WHERE e.eval_run_id = r.id AND i.reason IN ('random', 'calibration')) AS sample_decided
   FROM eval_run r JOIN assistant_config c ON c.id = r.assistant_config_id JOIN dataset_version d ON d.id = r.dataset_version_id
 """
 
@@ -346,9 +349,10 @@ def _row(r: dict, cleared: dict[int, str]) -> RunRow:
     fake = [text for flag, text in reasons.items() if r[flag]]
     state = "complete" if r["completed_at"] else "running" if r["working"] else "stopped" if r["stop_reason"] else "interrupted"
     decided = r["decision"] is not None
-    # Of a run that stopped, any answer can still be drawn into the sample. There are few of those with a decision.
+    # As long as the sample is not drawn, any answer can be in it.
     if waits := decided and (
-        r["sample_waits"] or (not r["completed_at"] and bool(r["split"]) and sample_not_drawn(load(r["id"])))
+        r["sample_waits"]
+        or (not (r["completed_at"] and r["sample_decided"]) and bool(r["split"]) and sample_not_drawn(load(r["id"])))
     ):
         r = r | {"decision": None, "provisional": False}
     return RunRow(

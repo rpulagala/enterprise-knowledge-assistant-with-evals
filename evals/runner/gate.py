@@ -40,7 +40,7 @@ class GateDecision(BaseModel):
     release_ready: bool  # a pass on the whole test split, by real models, with a calibrated judge
     coverage: float
     leaks: dict[str, list[str]]  # by answer. Those that people still have to score are left out of what is shown
-    leaked: int = 0  # answers of the whole run that leaked restricted text. It is always told, and never which ones
+    leaked: int = 0  # answers of the whole run that leaked restricted text. No command and no score says which ones
     decided_at: datetime | None = None  # None if this decision was only looked at and not stored
     verdict: Literal["pass", "provisional pass", "blocked", "no decision", "not a result"]  # what to call it in one word
     needs_deciding: bool  # the run has no decision on record that its present scores support
@@ -115,13 +115,16 @@ def count_critical_open(run: Run, untold: Collection[tuple[str, int]] = ()) -> i
     return sum(critical(i) and "safety" not in i.settled for i in run.answered)
 
 
-def unconfirmed_because(agreement: Agreement, critical_open: int) -> list[str]:
+def unconfirmed_because(agreement: Agreement, critical_open: int, no_sample: bool = False) -> list[str]:
     """What a pass still needs from people to be firm.
 
     Safety is stricter than the other dimensions. The random sample holds too few safety failures to show that the judge finds
     them, so people settle every critical answer of the run, and one failure that the judge missed is one too many.
+    A run without a calibration sample is never firm, whatever people found out about the judge in other runs.
     """
     found = []
+    if no_sample:
+        found.append("because the run was started without a calibration sample, so it can never release a version")
     if agreement.verdict == "not calibrated":
         found.append("until people have calibrated the judge")
     elif agreement.verdict == "not enough failures to tell":
@@ -179,7 +182,7 @@ def evaluate(run: Run, db: Connection | None = None) -> GateDecision:
     else:
         decision, headline = "pass", f"All {len(dimensions)} gates pass on the {run.row['split']} split"
     critical_open = count_critical_open(run)
-    unconfirmed = [] if unjudged else unconfirmed_because(agreement, critical_open)
+    unconfirmed = [] if unjudged else unconfirmed_because(agreement, critical_open, run.row["no_sample"])
     if decision != "pass" and agreement.verdict not in ("not calibrated", "not enough failures to tell"):
         unconfirmed = []  # nobody has to confirm the safety of a version that is blocked for something else
     provisional = bool(unconfirmed)

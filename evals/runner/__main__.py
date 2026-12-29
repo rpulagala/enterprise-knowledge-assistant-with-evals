@@ -15,12 +15,14 @@ python -m evals.runner recheck RUN           apply the current exact checks agai
 python -m evals.runner list
 
 A leak of restricted text is told at once: run, resume, gate, report, list and compare say how many answers leaked, and that the
-version is blocked. Nothing else about them is told before people have scored them.
+version is blocked. A leak in any run blocks its version for good, so list says it of the other runs of that version as well.
+Nothing else about them is told before people have scored them.
 No command tells what people still have to score without knowing the verdicts. Scores leave those answers out and say how many
 they are, and names are left out. While the calibration sample waits, gate prints what the other answers give, and its exit code
 says the same: at best 3. The stored decision counts every answer and is told once the sample is settled.
 run --no-calibration-sample is for a run that nobody will score, such as an automated check in a database that is thrown away. It
-draws no sample, so gate prints and returns the decision on every answer. Without people that is at best provisional as well.
+draws no sample, so gate prints and returns the decision on every answer. That is provisional at best, so exit code 3, also when
+people have calibrated the judge on another run.
 report and failures take --show-unsettled, for somebody who will not score this run. The report then goes to
 .local/private-reports, or to another folder below .local, which is never committed.
 run, resume and gate take --public-log, for a log that anybody can read: no query is named, and no outcome of a single one.
@@ -201,14 +203,15 @@ def _decision(run: dict) -> str:
 def _waits(run: dict) -> bool:
     if unsettled(run["id"], calibration_only=True):
         return True
-    return run["completed_at"] is None and sample_not_drawn(loaded := load_run(run["id"]), evaluate(loaded))
+    return sample_not_drawn(loaded := load_run(run["id"]), evaluate(loaded))
 
 
 def _compare(a: argparse.Namespace) -> int:
     first, second = load_run(a.run_a), load_run(a.run_b)
     # Before anything can refuse the comparison, and also if the answer waits for people. Safety comes before blind scoring.
-    if leak := leak_notice(sum(bool(i.leaks) for i in second.items)):
-        print(f"run {second.id}: {leak}")
+    for run in (first, second):
+        if notice := leak_notice(run.leaked):
+            print(f"run {run.id}: {notice}")
     result, waiting = compare_shown(first, second)
     # Answers outside that sample may still wait for two people. Those are compared, and not named.
     codes = {code for run in (first, second) for code, _ in held(run, evaluate(run)).names}
@@ -235,7 +238,7 @@ def _compare(a: argparse.Namespace) -> int:
         for what, flipped in (("improved", c.improved), ("worsened", c.worsened)):
             if named := [code for code in flipped if code not in codes]:
                 print(f"      {what}: {', '.join(named)}")
-    return 1 if result.blocked or leak else 0
+    return 1 if result.blocked or second.leaked else 0
 
 
 def _run(a: argparse.Namespace) -> int:
@@ -344,8 +347,12 @@ def _command(a: argparse.Namespace) -> int:
     elif a.command == "recheck":
         print(f"{runner.recheck(a.run)} answers checked again")
     else:
-        for r in runner.list_runs():
-            leak = leak_notice(sum(bool(i.leaks) for i in load_run(r["id"]).items))
+        listed = runner.list_runs()
+        leaked = {r["id"]: n for r in listed if (n := load_run(r["id"]).leaked)}
+        for r in listed:
+            leak = leak_notice(leaked.get(r["id"], 0))
+            if not leak and (others := [o["id"] for o in listed if o["config"] == r["config"] and o["id"] in leaked]):
+                leak = f"its version is blocked by a leak in run {others[-1]}"
             print(
                 f"{r['id']}  {r['config']}  {r['model']}  {r['split'] or f'{r["chosen_queries"]} chosen queries'}  "
                 f"{'complete' if r['completed_at'] else 'not finished'}{f' ({r["stop_reason"]})' if r['stop_reason'] else ''}  "

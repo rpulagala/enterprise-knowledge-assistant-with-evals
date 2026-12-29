@@ -603,6 +603,7 @@ test.describe("Experiments", () => {
     const row = page.getByRole("table", { name: "Versions" }).getByRole("row", { name: "third-try" });
     await expect(row).toContainText(`${answers} ${answers === 1 ? "answer" : "answers"} of run ${id} leaked restricted text, so this version is blocked.`);
     await expect(page.getByRole("table", { name: "Versions" }).getByText("leaked restricted text")).toHaveCount(1); // the others say nothing
+    await expect(page.getByText("A leak in any run blocks a version for good, because a version never changes.")).toBeVisible();
     await expectNoSidewaysScroll(page);
     await row.getByRole("link", { name: `run ${id}`, exact: true }).click();
     await expect(page).toHaveURL(`/console/scorecard?run=${id}`);

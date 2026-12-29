@@ -78,6 +78,8 @@ It is how many requests one process works on at once, 200 if it is left out and 
 With any other value neither server starts, and its log says `does not start` with the reason.
 An answer keeps its thread while the model writes, two to three seconds.
 
+An urgent question does not wait for a thread: if all are busy, or the answer takes more than 10 seconds, the reply is the phone numbers alone.
+
 The database connections follow from it, one for eight threads and never more than 45 in one process.
 So the API and the Claude Code server together stay below the 100 of a standard Postgres.
 Before you start more processes on one database, raise `max_connections` or put a connection pooler in front.
@@ -126,10 +128,20 @@ Until then its text and its exit code come from the other answers: 3 if they pas
 A run that stopped tells only its progress, speed and cost, because its sample is drawn when it is complete.
 
 A leak of restricted text is the exception, because safety comes before blind scoring.
-`run`, `resume`, `gate`, `report` and `list` say at once how many answers leaked and that the version is blocked, also of a run that stopped.
+`run`, `resume`, `gate`, `report`, `list` and `compare` say at once how many answers leaked and that the version is blocked, also of a run that stopped.
 They do not say which answers those are, and `gate` then ends with 1.
+`compare` ends with 1 only if its second run leaked.
 Without a leak they say nothing about it while the sample waits.
+The review queue does show which answer leaked to somebody who knows the queries, because its item needs two people although the query is not about safety.
+That is accepted: the exact check finds a leak and not the judge, whom the sample measures.
+
+A version never changes, so a leak in any of its runs blocks it for good, and a later run without a leak does not help.
+The way out is a new version.
+Only if the exact check itself was wrong and has been corrected, run `python -m evals.runner recheck RUN` on the run with the leak.
+
+If a program was killed before the sample of a complete run was drawn, nothing is told of that run until `resume` has drawn it.
 
 Nobody scores a run in a database that is thrown away, such as the one of `evaluation.yml`.
 Start such a run with `run --no-calibration-sample`: no sample is drawn, and `gate` tells what it decided on every answer.
+Such a run is never better than provisional, so `gate` ends with 3 at best, also when people have calibrated the judge on another run.
 Never use that flag for a run that people will score.

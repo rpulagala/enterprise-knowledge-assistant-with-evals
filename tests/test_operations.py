@@ -578,13 +578,15 @@ def test_the_console_tells_a_leak_at_once(as_, scripted_model, complete):
     if not complete:
         assert seen(codes[1])[0][:2] == leaked[0][:2]  # not even which of the two
     row = versions._find(label, person := seed.get_employee("test-project-team"))
-    assert versions._leaks(row["id"], run + 1) == []  # an older run is history
+    assert {"run_id": run, "answers": 1} in [leak.model_dump() for leak in versions._leaks(row["id"])]
+    later = runner.run_eval(label, None, codes=codes, max_cost=5).run_id  # without a leak, and it takes nothing back
+    assert run in [leak.run_id for leak in versions._leaks(row["id"])]
     if complete:
         with owner_connection() as db:
             db.execute(f"UPDATE review_item SET settled_at = now() WHERE {of}", (run, codes[0]))
         runs._cache.clear()
         with pytest.raises(versions.Conflict, match=f"1 answer leaked restricted text in run {run}"):
-            versions._refuse_unsafe(row | {"parent": None, "run_id": before}, person)
+            versions._refuse_unsafe(row | {"parent": None, "run_id": later}, person)
     seen(None)  # out of the way of the tests that follow
     if not complete:
         with owner_connection() as db:

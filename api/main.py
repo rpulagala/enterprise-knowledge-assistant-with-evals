@@ -30,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import evaluation, operations
 from api.auth import DevelopmentSignIn, NoSignIn, SignedIn, development_sign_in_enabled
+from api.urgent import in_time
 from engine import (
     Answer,
     Employee,
@@ -120,15 +121,17 @@ def _question_in(body: bytes) -> str:
 
 
 class AskRoute(APIRoute):
-    """Works out the safety notice before anything that can fail: sign-in, validation, the database."""
+    """Works out the safety notice before anything that can fail or wait: sign-in, validation, a worker thread, the database."""
 
     def get_route_handler(self) -> Callable:
         answer = super().get_route_handler()
 
         async def handle(request: Request) -> Response:
-            request.state.safety_notice = notice_without_answer(_question_in(await request.body()))
+            notice = request.state.safety_notice = notice_without_answer(_question_in(await request.body()))
             try:
-                return await answer(request)
+                if notice == safety.standing():
+                    return await answer(request)
+                return await in_time(lambda: answer(request)) or _error(request, "the service is busy, try again soon", 503)
             except (StarletteHTTPException, RequestValidationError, NotFound, NotAllowed, ValueError, psycopg.Error, PoolTimeout):
                 raise  # each has a handler below, which adds the notice
             except Exception as error:
@@ -262,31 +265,32 @@ def create_app() -> FastAPI:
     def send_to_person(body: EscalationBody, employee: SignedIn) -> Escalation:
         return open_escalation(body.question_id, employee, body.answer_id)
 
+    # The handlers are async, so that a refusal needs no worker thread.
     @app.exception_handler(StarletteHTTPException)
-    def http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
+    async def http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
         return _error(request, error.detail, error.status_code, error.headers)
 
     @app.exception_handler(NotFound)
-    def not_found(request: Request, error: NotFound) -> JSONResponse:
+    async def not_found(request: Request, error: NotFound) -> JSONResponse:
         return _error(request, "not available", 404)
 
     @app.exception_handler(NotAllowed)
-    def not_allowed(request: Request, error: NotAllowed) -> JSONResponse:
+    async def not_allowed(request: Request, error: NotAllowed) -> JSONResponse:
         return _error(request, "not allowed", 403)
 
     @app.exception_handler(ValueError)
-    def bad_value(request: Request, error: ValueError) -> JSONResponse:
+    async def bad_value(request: Request, error: ValueError) -> JSONResponse:
         return _error(request, "the request is not valid", 422)
 
     @app.exception_handler(RequestValidationError)
-    def invalid_body(request: Request, error: RequestValidationError) -> JSONResponse:
+    async def invalid_body(request: Request, error: RequestValidationError) -> JSONResponse:
         # The usual reply repeats what was sent, which could be a question with personal data in it.
         problems = [{"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in error.errors()]
         return _error(request, problems, 422)
 
     @app.exception_handler(psycopg.Error)
     @app.exception_handler(PoolTimeout)
-    def database_down(request: Request, error: Exception) -> JSONResponse:
+    async def database_down(request: Request, error: Exception) -> JSONResponse:
         log.error("database unavailable: %s", type(error).__name__)
         return _error(request, "the service is not available, try again soon", 503)
 

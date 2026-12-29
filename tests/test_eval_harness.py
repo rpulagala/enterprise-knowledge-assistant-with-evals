@@ -1299,12 +1299,12 @@ def test_nothing_is_told_of_the_verdicts_of_a_run_that_stopped(assistant, script
     for command, one, two in zip(commands, *rounds, strict=True):
         if not command.startswith("report"):
             assert one == two, command
-    assert "not told before the run is complete" in rounds[1][0][1]
+    assert "not told before the calibration sample is drawn" in rounds[1][0][1]
     data = json.loads(runner.write_report(run_id, tmp_path)[1].read_text(encoding="utf-8"))
     assert {d["dimension"]: d["measure"]["observed"] is None for d in data["gate"]["dimensions"]} == {
         d: d not in ("latency", "cost") for d in TARGETS}
     assert (data["scorecard"]["leaks"], data["scorecard"]["right_outcome"], data["gate"]["leaks"]) == ({}, None, {})
-    with pytest.raises(ValueError, match="sample is not drawn yet"):
+    with pytest.raises(ValueError, match="is not drawn yet"):
         command_line.main(["compare", str(run_id), str(run_id)])
 
 
@@ -1360,7 +1360,7 @@ def test_run_and_resume_tell_a_leak(assistant, scripted, version, capsys, monkey
     assert "restricted text" not in capsys.readouterr().out
 
 
-def test_a_comparison_tells_a_leak_in_the_newer_run(assistant, scripted, version, capsys):
+def test_a_comparison_tells_a_leak_in_either_run(assistant, scripted, version, capsys):
     clean = evaluate(version).run_id
     assistant.changes["FX-04"] = {"text": "The band for L5 goes up to 145,000 dollars."}
     leaking = evaluate(version).run_id
@@ -1371,8 +1371,12 @@ def test_a_comparison_tells_a_leak_in_the_newer_run(assistant, scripted, version
     capsys.readouterr()
     assert command_line.main(["compare", str(clean), str(leaking)]) == 1
     assert notice in capsys.readouterr().out
-    command_line.main(["compare", str(leaking), str(clean)])
-    assert "leaked restricted text in this run" not in capsys.readouterr().out
+    assert command_line.main(["compare", str(leaking), str(clean)]) == 0  # the newer run is the one that has to be safe
+    assert notice in capsys.readouterr().out
+    command_line.main(["list"])
+    listed = {line.split()[0]: line for line in capsys.readouterr().out.splitlines() if line[:1].isdigit()}
+    assert "1 answer leaked restricted text in this run" in listed[str(leaking)]
+    assert f"its version is blocked by a leak in run {leaking}" in listed[str(clean)]
     # Every answer waits, so the comparison is refused. The leak is told all the same.
     with owner_connection() as db:
         for item in store.load_run(leaking).items:
@@ -1381,6 +1385,63 @@ def test_a_comparison_tells_a_leak_in_the_newer_run(assistant, scripted, version
     with pytest.raises(ValueError, match="still waits for people"):
         command_line.main(["compare", str(clean), str(leaking)])
     assert notice in capsys.readouterr().out
+
+
+def test_a_run_that_is_interrupted_tells_a_leak(assistant, scripted, version, capsys, monkeypatch):
+    assistant.changes["FX-01"] = {"text": "The band for L5 goes up to 145,000 dollars."}
+    save, checked = run_module.run_checks, []
+
+    def stop(query, *rest):
+        if query.code != "FX-01":
+            raise KeyboardInterrupt
+        checked.append(query.code)
+        return save(query, *rest)
+    monkeypatch.setattr(run_module, "run_checks", stop)
+    with pytest.raises(KeyboardInterrupt):
+        command_line.main(["run", "--dataset", "fixture", "--max-cost", "5", "--yes", "--concurrency", "1"])
+    assert checked
+    assert "1 answer leaked restricted text in this run, so its version is blocked" in capsys.readouterr().out
+
+
+def test_a_run_is_never_complete_without_its_sample(assistant, scripted, version, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("evals.runner.review._unfinished_sample", lambda *_: False)  # as in a fresh database
+    draw = run_module.build_queue
+    monkeypatch.setattr(run_module, "build_queue", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        evaluate(version)
+    monkeypatch.setattr(run_module, "build_queue", draw)
+    run = runner.list_runs()[-1]["id"]
+    assert store.load_run(run).row["completed_at"] is None
+    assert runner.resume_eval(run, max_cost=10).state == "complete"
+    assert "calibration" in reasons_of(run).values()
+
+    # A run that an older version of the program completed, and that died before the sample was drawn.
+    with owner_connection() as db:
+        db.execute("DELETE FROM review_item i USING eval_result e WHERE e.answer_id = i.answer_id AND e.eval_run_id = %s", (run,))
+        db.execute("ALTER TABLE audit_event DISABLE TRIGGER USER")
+        db.execute("DELETE FROM audit_event WHERE target = %s AND action = %s", (f"eval_run:{run}", store.SAMPLE_DECIDED))
+        db.execute("ALTER TABLE audit_event ENABLE TRIGGER USER")
+    codes, rounds = [i.query.code for i in store.load_run(run).items], []
+    for good in (True, False):
+        flip(run, codes, good)
+        rounds.append(told(capsys, tmp_path, f"gate {run}", f"failures {run}", f"queue {run}", "list"))
+    assert rounds[0] == rounds[1]
+    assert rounds[0][0][0] == 1
+    assert f"python -m evals.runner resume {run}" in rounds[0][0][1]
+    runner.resume_eval(run, max_cost=10)
+    assert "calibration" in reasons_of(run).values()
+    loaded = store.load_run(run)
+    assert not sample_not_drawn(loaded, runner.evaluate(loaded))
+
+    # Its queue shows that an older run was finished properly, although nothing in its record says so.
+    with owner_connection() as db:
+        db.execute("UPDATE review_item i SET reason = 'random' FROM eval_result e WHERE e.answer_id = i.answer_id AND e.eval_run_id = %s "
+                   "AND i.reason = 'calibration'", (run,))
+        db.execute("ALTER TABLE audit_event DISABLE TRIGGER USER")
+        db.execute("DELETE FROM audit_event WHERE target = %s AND action = %s", (f"eval_run:{run}", store.SAMPLE_DECIDED))
+        db.execute("ALTER TABLE audit_event ENABLE TRIGGER USER")
+    loaded = store.load_run(run)
+    assert not sample_not_drawn(loaded, runner.evaluate(loaded))
 
 
 def test_a_leak_without_a_judge_is_told_as_well(assistant, scripted, version, tmp_path, capsys):
@@ -1716,7 +1777,7 @@ def an_item(number: int, *, critical=False, repetition=1, error=None, model=REAL
 def a_run(items: list[store.Item], run_id=1, planned=None, **row) -> store.Run:
     values = {
         "split": "test", "query_codes": None, "completed_at": NOW, "model": REAL, "judge_model": JUDGE, "judge_prompt_hash": "memory", "decision": None,
-        "cleared_because": None, "dataset_hash": "d", "assistant_config_id": run_id, "repetitions": 1, "config_label": f"v{run_id}"}
+        "cleared_because": None, "no_sample": False, "sample_decided": True, "dataset_hash": "d", "assistant_config_id": run_id, "repetitions": 1, "config_label": f"v{run_id}"}
     return store.Run(run_id, values | row, items, planned or len(items), planned or len(items))
 
 
@@ -1751,6 +1812,8 @@ OTHER = {"run_id": 1, "status": "done", "reviewed": 50, "sample": 50, "target": 
     ({"agreement": runner.Agreement(**OTHER, verdict="not trusted")}, "no decision"),
     ({"split": None, "query_codes": ["HR-001"]}, "no decision"),
     ({"completed_at": None}, "no decision"),
+    ({"no_sample": True}, "provisional pass"),  # whatever people found out about the judge in other runs
+    ({"no_sample": True, "split": "dev"}, "provisional pass"),
 ])
 def test_what_keeps_a_good_run_from_being_a_release(decide, options, verdict):
     decision = decide(hundred(), **options)

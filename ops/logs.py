@@ -48,14 +48,25 @@ def _place(frame: traceback.FrameSummary) -> str:
     return f"{frame.filename.removeprefix(ROOT + '/').split('site-packages/')[-1]}:{frame.lineno} {frame.name}"
 
 
+_FRAME = re.compile(r'  File "([^"\n]+)", line (\d+), in (\S+)$')
+_UNDER_A_FRAME = re.compile(r"    |  \[Previous line repeated \d+ more times?\]$")
+
+
 def _of_traceback(text: str) -> dict[str, object]:
-    """Its exception and the places in the code. The message can hold anything, such as the address of a database."""
-    frames = re.findall(r'^  File "([^"\n]+)", line (\d+), in (\S+)$', text, re.MULTILINE)
-    # The exception is named on the first line after the frames, which are indented. A message can have more lines.
-    after = re.split(r"^  File .*\n(?:    .*\n)*", text, flags=re.MULTILINE)[-1]
-    name = re.match(r"([A-Za-z_][\w.]*)(?::|$)", after)
-    places = [_place(traceback.FrameSummary(file, int(number), function)) for file, number, function in frames[-6:]]
-    return {"exception": name[1].rpartition(".")[2] if name else "unknown", "at": places}
+    """Its exception and the places in the code. The message can hold anything, such as the address of a database.
+
+    It is read from the top and only as far as the name of the first exception. Everything after that name can be part of a
+    message or a note, also what looks like a frame. Of a chain of exceptions this is the first one, which caused the others."""
+    places, name = [], None
+    lines = text.splitlines()
+    if lines and lines[0] == "Traceback (most recent call last):":
+        for line in lines[1:]:
+            if frame := _FRAME.match(line):
+                places.append(_place(traceback.FrameSummary(frame[1], int(frame[2]), frame[3])))
+            elif not _UNDER_A_FRAME.match(line):
+                name = re.match(r"([A-Za-z_][\w.]*)(?::|$)", line)
+                break
+    return {"exception": name[1].rpartition(".")[2] if name else "unknown", "at": places[-6:]}
 
 
 class JsonFormatter(logging.Formatter):
@@ -73,7 +84,7 @@ class JsonFormatter(logging.Formatter):
             line["message"] = remove_identifiers(record.getMessage()).text
         elif record.name == "uvicorn.error" and not record.args and not record.exc_info:
             text = str(record.msg)
-            if text.startswith("Traceback "):
+            if "\n" in text.strip() or "Traceback " in text:  # its own sentences have one line
                 line |= _of_traceback(text)
             else:
                 line["message"] = text[:200]  # its own fixed sentences, such as "Application startup complete."

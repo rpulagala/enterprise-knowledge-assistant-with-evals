@@ -4,7 +4,9 @@ A real MCP client talks over HTTP to a real server on this computer. Only the mo
 """
 from __future__ import annotations
 
+import http.client
 import json
+import logging
 import os
 import re
 import socket
@@ -424,7 +426,14 @@ def test_no_tool_takes_a_person(url, model, people):
 
 
 def test_too_large_a_request_is_refused_before_it_is_read(url):
-    assert post(url, question="x" * 1_100_000).status_code == 413
+    """Always with the numbers, because nobody read the rest of it. A question gets them as a tool result, which a person sees."""
+    asked = post(url, question="x" * 1_100_000)
+    assert (asked.status_code, asked.json()["result"]["isError"]) == (200, True)
+    assert "The request is too large" in asked.text
+    other = raw(url, "x" * 1_100_000)
+    assert other.status_code == 413
+    assert "911" in asked.text
+    assert "911" in other.text
 
 
 # What comes back -------------------------------------------------------------------------------------------------------
@@ -532,8 +541,99 @@ def test_no_crash_leaves_an_urgent_question_without_the_numbers(development, mod
 def test_a_refused_web_page_and_other_requests_are_left_as_they_were(url):
     assert raw(url, asking(), Origin="https://evil.example").status_code == 403
     assert raw(url, asking(), Host="evil.example").status_code == 421
-    assert raw(url, "x" * 1_100_000).status_code == 413
+    for body in (asking(more="x" * 1_100_000), "x" * 1_100_000):  # the size never comes before the host and the web page
+        assert raw(url, body, Origin="https://evil.example").status_code == 403
+        assert raw(url, body, Host="evil.example").status_code == 421
     assert "911" not in raw(url, asking(method="tools/list")).text
+
+
+def test_every_request_on_a_kept_connection_gets_one_reply(url):
+    """A second reply closes the connection under the next request, and it is an error in the log."""
+    errors = []
+    handler = logging.Handler(logging.ERROR)
+    handler.emit = lambda record: errors.append(record.getMessage())
+    watched = [logging.getLogger(name) for name in ("", "uvicorn.error")]
+    token = sign_in(url, "us")
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+    signed = headers | {"Authorization": f"Bearer {token}"}
+    section = asking(params={"name": "open_section", "arguments": {"section": "hr-01#1"}})
+    kinds = [
+        ("POST", "/mcp", asking(method="tools/list"), signed, 200),
+        ("POST", "/mcp", section, signed, 200),
+        ("POST", "/mcp", asking(method="tools/list"), headers, 401),
+        ("POST", "/mcp", json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}), signed, 202),
+        ("POST", "/mcp", asking(), signed, 200),
+        ("POST", "/mcp", asking(), headers, 200),
+        ("POST", "/mcp", asking("How many days of PTO do I get?"), signed, 200),
+        ("POST", "/mcp", asking("How many days of PTO do I get?"), headers, 401),
+        ("POST", "/mcp", "{", signed, 400),
+        ("GET", "/mcp", "", signed, 405),
+        ("DELETE", "/mcp", "", signed, 405),
+        ("POST", "/auth/dev-sign-in", '{"subject": "test-us"}', headers, 200),
+        ("GET", "/nothing", "", headers, 404),
+    ]
+    for logger in watched:
+        logger.addHandler(handler)
+    try:
+        kept = http.client.HTTPConnection(url.removeprefix("http://"), timeout=30)
+        kept.connect()
+        used = kept.sock
+        with httpx.Client(limits=httpx.Limits(max_connections=1)) as pool:
+            for method, path, body, sent, status in kinds * 4:
+                kept.request(method, path, body.encode(), sent)
+                found = kept.getresponse()
+                found.read()
+                assert (found.status, pool.request(method, url + path, content=body, headers=sent).status_code) == (status, status), body
+                assert kept.sock is used, body  # http.client would connect again without a word
+        kept.close()
+    finally:
+        for logger in watched:
+            logger.removeHandler(handler)
+    assert errors == []
+
+
+@pytest.mark.parametrize("person", ["us", None])
+def test_an_urgent_question_does_not_wait_for_a_busy_server(development, model, monkeypatch, person):
+    """One worker thread, and it hangs."""
+    monkeypatch.setenv("ASSISTANT_THREADS", "1")
+    hangs, go_on = threading.Event(), threading.Event()
+
+    def slow(*_):
+        hangs.set()
+        go_on.wait(30)
+
+    with serving(create_app()) as url:
+        token = sign_in(url, person) if person else None
+        monkeypatch.setattr("mcp_server.app.get_employee", slow)
+        first = threading.Thread(target=raw, args=(url, asking("How many days of PTO do I get?"), "x"))
+        monkeypatch.setattr("api.auth.DevelopmentSignIn.subject", lambda *_: "test-us")
+        first.start()
+        try:
+            assert hangs.wait(10)
+            started = time.monotonic()
+            found = raw(url, asking(), token)
+            waited = time.monotonic() - started
+        finally:
+            go_on.set()
+            first.join()
+    assert waited < 3
+    assert found.json()["result"]["content"][0]["text"].startswith(safety.notice("emergency"))
+
+
+def test_an_urgent_question_gets_the_numbers_when_its_answer_takes_too_long(development, model, monkeypatch):
+    go_on = threading.Event()
+    monkeypatch.setattr("api.urgent.PATIENCE", 0.3)
+    with serving(create_app()) as url:
+        token = sign_in(url, "us")
+        monkeypatch.setattr("mcp_server.tools.ask", lambda *_, **__: go_on.wait(30))
+        started = time.monotonic()
+        try:
+            found = raw(url, asking(), token)
+            waited = time.monotonic() - started
+        finally:
+            go_on.set()
+    assert waited < 3
+    assert found.json()["result"]["content"][0]["text"].startswith(safety.notice("emergency"))
 
 
 def test_a_wrong_number_of_threads_stops_the_start(development, monkeypatch, caplog):

@@ -148,6 +148,12 @@ function Versions({ versions, params }: { versions: Version[]; params: Params })
         ]}
       />
       <p className="s">From the newest complete run of each version on the dev split. Red misses its target.</p>
+      {versions.some((version) => version.leaks.length > 0) && (
+        <p className="s">
+          A leak in any run blocks a version for good, because a version never changes. Make a new version instead. Only if the exact check itself was
+          wrong and has been corrected, check that run again: python -m evals.runner recheck RUN.
+        </p>
+      )}
     </>
   );
 }

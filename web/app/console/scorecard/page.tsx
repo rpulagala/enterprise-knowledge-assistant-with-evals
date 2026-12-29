@@ -38,14 +38,15 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
     project ? call(client.GET("/evaluation/versions")) : null,
   ]);
   const chosen = pickRun(runs, params.run);
-  const toolbar = (more?: ReactNode) => (
+  // The card is read after the list, and the run can finish in between. So the picker takes the chosen run from the card.
+  const toolbar = (more?: ReactNode, latest?: (typeof runs)[number]) => (
     <div className={styles.toolbar}>
       {runs.length > 0 && (
         <ParamSelect
           label="Run"
           param="run"
           value={chosen ? String(chosen.id) : ""}
-          options={[...(chosen ? [] : [{ value: "", label: "Choose a run" }]), ...runs.map((run) => ({ value: String(run.id), label: runLine(run) }))]}
+          options={[...(chosen ? [] : [{ value: "", label: "Choose a run" }]), ...runs.map((run) => ({ value: String(run.id), label: runLine(run.id === latest?.id ? latest : run) }))]}
         />
       )}
       {versions && <StartRun versions={versions} />}
@@ -74,7 +75,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const faults = Object.values(card.model_faults).reduce((sum, n) => sum + n, 0);
   return (
     <Screen title={headline(card)} intro={INTRO} label={caveat(card)}>
-      {toolbar(project && (run.state === "stopped" || run.state === "interrupted") && <ResumeRun run={detail} />)}
+      {toolbar(project && (run.state === "stopped" || run.state === "interrupted") && <ResumeRun run={detail} />, run)}
       {run.state !== "complete" && <Progress run={run} />}
       {card.leaked > 0 && (
         <p className="bad" style={{ marginBottom: 14 }}>

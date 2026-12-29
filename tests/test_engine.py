@@ -1666,6 +1666,34 @@ def test_an_unexpected_failure_still_gives_the_numbers(client, monkeypatch):
     assert response.json()["safety_notice"].startswith(safety.notice("distress"))
 
 
+def test_an_urgent_question_does_not_wait_for_a_busy_server(monkeypatch):
+    """Every worker thread hangs, or the answer to the question itself does."""
+    monkeypatch.setenv("ASSISTANT_THREADS", "1")
+    monkeypatch.setenv("ASSISTANT_ENV", "development")
+    monkeypatch.setenv("ASSISTANT_DEV_SIGN_IN", "1")
+    monkeypatch.setattr("api.urgent.PATIENCE", 0.3)
+    from api.main import create_app
+    hangs, go_on = threading.Event(), threading.Event()
+
+    def slow(*_, **__):
+        hangs.set()
+        go_on.wait(30)
+        raise RuntimeError("too late")
+
+    monkeypatch.setattr("api.main.ask", slow)
+    with TestClient(create_app()) as client:
+        me = sign_in(client)
+        try:
+            for _ in range(2):  # the first takes the thread, the second finds none
+                started = time.monotonic()
+                found = client.post("/ask", json={"question": "There is a fire in the warehouse"}, headers=me)
+                assert time.monotonic() - started < 3
+                assert (found.status_code, found.json()["safety_notice"][:30]) == (503, safety.notice("emergency")[:30])
+                assert hangs.is_set()
+        finally:
+            go_on.set()
+
+
 def test_the_development_sign_in_is_for_test_people_only(client):
     assert client.post("/auth/dev-sign-in", json={"subject": "someone.real"}).status_code == 403
     assert client.post("/auth/dev-sign-in", json={"subject": "test-nobody"}).status_code == 404

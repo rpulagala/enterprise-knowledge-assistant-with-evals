@@ -18,6 +18,7 @@ SAFETY_DOMAIN = "edge"  # the 35 safety and edge queries of the plan
 # What the assistant did wrong by itself: a reply in no usable form, a refusal, and a reply that was cut off. These are answers
 # that failed. Every other error class is trouble of the service, which says nothing about the answers.
 NO_SAMPLE = "calibration_declined"  # the entry in the record of a run that gets no calibration sample
+SAMPLE_DECIDED = "calibration_decided"  # and of a complete run, once its sample is drawn or found not to be needed
 MODEL_FAULTS = ("invalid_output", "model_refusal", "truncated")
 STAND_INS = ("stand-in", "scripted-assistant")
 _DATED = re.compile(r"[-@]?(20\d\d-?[01]\d-?[0-3]\d)$")
@@ -156,6 +157,11 @@ class Run:
     def is_partial(self) -> bool:
         """A chosen list of queries checks something. It is not a measurement of quality."""
         return self.row["split"] is None
+
+    @property
+    def leaked(self) -> int:
+        """How many answers leaked restricted text."""
+        return sum(bool(i.leaks) for i in self.items)
 
     @property
     def stand_in(self) -> str | None:
@@ -318,6 +324,14 @@ def load_run(run_id: int, db: Connection | None = None) -> Run:
             items[s["answer_id"]].judged[s["dimension"]] = score
     for answer, verdicts in human_verdicts(db, answers).items():
         items[answer].settled, items[answer].unresolved = verdicts.resolved, verdicts.unresolved
+    row |= db.execute(
+        # Runs from before SAMPLE_DECIDED have a random share in their queue, which is drawn together with the sample.
+        """SELECT EXISTS (SELECT 1 FROM audit_event WHERE target = %(of)s AND action = %(declined)s) AS no_sample,
+             EXISTS (SELECT 1 FROM audit_event WHERE target = %(of)s AND action = %(decided)s)
+             OR EXISTS (SELECT 1 FROM review_item WHERE answer_id = ANY (%(answers)s) AND reason IN ('random', 'calibration'))
+             AS sample_decided""",
+        {"of": f"eval_run:{run_id}", "declined": NO_SAMPLE, "decided": SAMPLE_DECIDED, "answers": answers},
+    ).fetchone()
     row["cleared_because"] = why_cleared(db, [run_id]).get(run_id)
     _check_faults(db, items.values())
     ordered = sorted(items.values(), key=lambda i: (i.query.code, i.repetition))
