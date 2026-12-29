@@ -1,6 +1,6 @@
 """The HTTP API. Each route signs the caller in, calls the engine and returns what it gives back.
 
-Start it with: uvicorn api.main:app --host 127.0.0.1 --port 8000
+Start it as ops/server.py says, so that the off switch works and the log holds nothing that a person typed.
 
 Every error from /ask also carries `safety_notice`. A person in danger must see the phone numbers even when they are not
 signed in, the message is too long or the database is down. It is fixed text and never policy content.
@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
+import anyio.to_thread
 import psycopg
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -47,7 +48,7 @@ from engine import (
 from engine.answer import MAX_QUESTION
 from engine.db import ask_connection
 from engine.operations.alerts import check_alerts
-from engine.settings import env
+from engine.settings import env, worker_threads
 from engine.standin import enable_if_requested
 from engine.types import Rating, Reason, Urgency
 
@@ -144,7 +145,10 @@ def _error(request: Request, detail: object, status: int, headers: dict[str, str
 
 @asynccontextmanager
 async def _watch(app: FastAPI) -> AsyncIterator[None]:
-    """Look for alerts every five minutes, so that one opens although nobody has the screen open."""
+    """Set the number of worker threads, and look for alerts every five minutes, so that one opens although nobody has the
+    screen open."""
+    anyio.to_thread.current_default_thread_limiter().total_tokens = worker_threads()
+
     async def loop() -> None:
         while True:
             try:
@@ -198,7 +202,7 @@ def create_app() -> FastAPI:
             return Token(token=token)
 
     @app.get("/health")
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:  # async, so it needs no worker thread and answers while all of them are busy
         return {"status": "ok"}
 
     @app.get("/status")

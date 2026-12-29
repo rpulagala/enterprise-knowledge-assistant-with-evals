@@ -17,7 +17,9 @@ pydantic==2.14.4
 spacy==3.8.21
 uvicorn==0.58.0
 
-# Tests and checks
+# Tests and checks. The assistant itself imports none of these
+# only for the load test, ops/load
+locust==2.48.0
 playwright==1.60.0
 pytest==9.2.0
 ruff==0.17.8

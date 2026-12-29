@@ -13,10 +13,13 @@ from engine.db import owner_connection
 from engine.operations import runs
 from engine.operations.access import Cleared, Plain, Reader, Settings, hide_codes
 from engine.operations.documents import Conflict
+from engine.privacy import remove_personal_data
 from engine.settings import model_settings
+from engine.text import clean
 from engine.types import Employee, NotFound
 from evals import runner
 from evals.runner.checks import safety_relevant
+from evals.runner.held import without
 from evals.runner.store import Run
 from evals.runner.targets import TARGETS
 
@@ -204,7 +207,7 @@ def _comparable(run_id: int) -> Run:
 
 def _without(run: Run, codes: set[str]) -> Run:
     held = {(i.query.code, i.repetition) for i in run.items if i.query.code in codes}
-    return replace(runs.without(run, held), queries=run.queries - len(codes))
+    return replace(without(run, held), queries=run.queries - len(codes))
 
 
 def _hidden_codes(viewer: Employee, *run_ids: int) -> set[str]:
@@ -213,7 +216,7 @@ def _hidden_codes(viewer: Employee, *run_ids: int) -> set[str]:
 
 def decide(label: str, decision: Literal["accepted", "rejected"], reason: str, person: Employee) -> VersionRow:
     """Record what was decided on a version. One that got less safe than its parent, or that leaks, cannot be accepted."""
-    if not (reason := reason.strip()):
+    if not (reason := remove_personal_data(clean(reason)).text):
         raise ValueError("give the reason for the decision")
     row = _find(label, person)
     if decision == "accepted":

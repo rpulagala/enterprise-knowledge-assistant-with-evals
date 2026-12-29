@@ -6,7 +6,8 @@
  *    npm run dev         the stand-in answers, and the API restarts when its code changes
  *
  *  The last two use the database of the project, so what they store stands beside the evaluation results. The demo never does.
- *  PORT, API_PORT and MCP_PORT change the ports. DATABASE_URL in front of the command changes the database of all three. */
+ *  Both servers come from ops/server.py, so the off switch works (python -m ops.switch off "why") and no log holds what a person
+ *  typed. PORT, API_PORT and MCP_PORT change the ports. DATABASE_URL in front of the command changes the database of all three. */
 import { spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import path from "node:path";
@@ -15,7 +16,7 @@ import { DEMO_DATABASE } from "./demo-database.mjs";
 import { PYTHON, ROOT, WEB } from "./python.mjs";
 
 const real = process.argv.includes("--real-model");
-const reload = process.argv.includes("--reload") ? ["--reload", "--reload-dir", "api", "--reload-dir", "engine"] : [];
+const reload = process.argv.includes("--reload") ? ["--reload", "--reload-dir", "api", "--reload-dir", "engine", "--reload-dir", "ops"] : [];
 const demo = !real && !reload.length;
 const { PORT = "3000", API_PORT = "8000", MCP_PORT = "8010" } = process.env;
 const env = {
@@ -101,7 +102,7 @@ if (!run(PYTHON, ["-m", "db.migrate"]) || !run(PYTHON, ["-m", "engine", "load"])
 // Each in its own process group, because next and the reloader start processes of their own.
 const start = (command, args, cwd = ROOT) => spawn(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"], env, detached: true });
 const children = [
-  start(PYTHON, ["-m", "uvicorn", "api.main:app", "--host", "127.0.0.1", "--port", API_PORT, "--log-level", "warning", ...reload]),
+  start(PYTHON, ["-m", "uvicorn", "ops.server:api", "--host", "127.0.0.1", "--port", API_PORT, "--log-config", "ops/logging.json", "--log-level", "warning", ...reload]),
   start(PYTHON, ["-m", "mcp_server", "--port", MCP_PORT]),
   start(path.join(WEB, "node_modules/.bin/next"), ["dev", "--hostname", "127.0.0.1", "--port", PORT], WEB),
 ];
@@ -124,8 +125,10 @@ for (const child of children) child.on("exit", (code) => stop(code ?? 1));
 while (!stopping && !((await answers(API_PORT)) && (await answers(PORT)) && (await answers(MCP_PORT)))) {
   await new Promise((resolve) => setTimeout(resolve, 200));
 }
+// It is a file, so it outlives a restart, and nobody should look for a fault that is none.
+const off = spawnSync(PYTHON, ["-m", "ops.switch", "status"], { cwd: ROOT, env, encoding: "utf8" }).stdout.startsWith("OFF");
 if (!stopping) {
-  console.log(`
+  console.log(`${off ? "\n  THE ASSISTANT IS SWITCHED OFF. Switch it on with: .venv/bin/python -m ops.switch on\n" : ""}
   Web app       http://127.0.0.1:${PORT}
   Claude Code   http://127.0.0.1:${MCP_PORT}/mcp, see mcp_server/README.md
   Database      ${env.DATABASE_URL === DEMO_DATABASE ? "knowledge_demo, only for this demo. Its scores and its traffic are made up" : "the one of the project, or the one in DATABASE_URL"}

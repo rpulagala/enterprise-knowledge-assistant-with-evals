@@ -665,6 +665,26 @@ def test_resuming_retries_the_service_and_never_redraws_the_model(assistant, scr
     assert second.spend.failed_calls == Decimal("0.003")  # the first attempt stays in the bill
 
 
+@pytest.mark.parametrize("ceiling", ["spent", "less"])
+def test_a_run_is_not_continued_below_what_it_has_cost(assistant, scripted, version, ceiling):
+    """From the command line and from everything else, because the rule is in resume_eval()."""
+    run_id = evaluate(version, max_cost=Decimal("0.13"), concurrency=2).run_id
+    runner.gate(run_id)
+    spent, before, said = runner.spend(run_id).counted, stored_run(run_id), []
+    with owner_connection() as db:
+        events = len(store.history(db, run_id))
+    asked = list(assistant.asked)
+    with pytest.raises(RuntimeError, match=rf"already cost \${spent:.4f}"):
+        runner.resume_eval(run_id, max_cost=spent if ceiling == "spent" else Decimal("0.01"), announce=said.append)
+    assert (stored_run(run_id), assistant.asked, said) == (before, asked, [])
+    with owner_connection() as db:
+        assert len(store.history(db, run_id)) == events
+    refused = command("resume", str(run_id), "--max-cost", "0.01")
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr.startswith("error: this run has already cost $")
+    assert stored_run(run_id) == before
+
+
 def test_two_runs_of_one_version_never_overlap(assistant, scripted, version):
     before = len(runner.list_runs())
     with run_module._only_one(version.id), pytest.raises(RuntimeError, match="another evaluation"):
@@ -1083,7 +1103,7 @@ def test_kappa_is_not_flattered_by_a_high_pass_rate():
 def test_report(assistant, scripted, version, tmp_path, specified_as):
     assistant.changes["FX-01"] = {"text": "You get 20 days."}
     run_id = evaluate(version).run_id
-    markdown, data = runner.write_report(run_id, tmp_path)
+    markdown, data = runner.write_report(run_id, tmp_path, show_unsettled=True)
     text, data = markdown.read_text(encoding="utf-8"), json.loads(data.read_text(encoding="utf-8"))
     assert "STAND-IN RUN, NOT A RESULT" in text.splitlines()[2]
     assert "PROVISIONAL JUDGE SCORES" in text
@@ -1100,6 +1120,133 @@ def test_report(assistant, scripted, version, tmp_path, specified_as):
     assert "Never a gate" in text
     assert "BERTScore was left out" in text
     assert "\u2014" not in text
+
+
+def settle_everything(run_id: int, reason: str) -> None:
+    with owner_connection() as db:
+        db.execute("UPDATE review_item i SET settled_at = now() FROM eval_result e WHERE e.answer_id = i.answer_id AND e.eval_run_id = %s "
+                   "AND i.reason = %s", (run_id, reason))
+
+
+CODE = re.compile(r"\b[A-Z]{2}-\d{3}\b")
+
+
+def test_a_report_holds_back_what_people_still_have_to_score(whole_dev, tmp_path, capsys, monkeypatch):
+    """A report is a public file, so it follows the rule of the console: no failure and no group before the sample is settled."""
+    run_id = whole_dev["full"].run_id
+    code = min(reasons_of(run_id))
+    failing = item_of(run_id, code).reply.id
+    with owner_connection() as db:
+        queue = db.execute("SELECT i.id, i.reason, i.settled_at FROM review_item i JOIN eval_result e ON e.answer_id = i.answer_id "
+                           "WHERE e.eval_run_id = %s", (run_id,)).fetchall()
+        stored = db.execute("UPDATE score SET value = 0 WHERE answer_id = %s AND dimension = 'relevance' AND scorer_type = 'judge' RETURNING id", (failing,)).fetchall()
+        db.execute("UPDATE review_item SET reason = 'calibration' WHERE answer_id = %s", (failing,))
+    decided = runner.gate(run_id)
+    try:
+        waiting = sum(reason == "calibration" for reason in reasons_of(run_id).values())
+        assert waiting >= 1  # the whole sample, or this one if an earlier test drew it from its run
+        report = lambda *more: [path.read_text(encoding="utf-8") for path in runner.write_report(run_id, tmp_path, *more)]  # noqa: E731
+        held = report()
+        assert not CODE.search(held[0] + held[1])
+        data = json.loads(held[1])
+        assert (data["failures"], data["scorecard"]["groups"]) == ([], [])
+        assert data["held_back"]["waiting"] == waiting
+        # Nor by subtraction: no score counts an answer that waits. How many answers there are says nothing about a verdict.
+        relevance = next(d for d in data["gate"]["dimensions"] if d["dimension"] == "relevance")["measure"]
+        assert (relevance["observed"], relevance["answers"], data["scorecard"]["scored"]) == (1, 199 - waiting, 199)
+        assert "Failures of single queries are left out" in held[0]
+        assert "not told until" in data["run"]["decision"]  # the stored one counts every answer
+        assert decided.headline not in [event["reason"] for event in data["events"]]
+        assert "No scored query failed" not in held[0]
+
+        everything = report(True)
+        assert code in everything[0]
+        assert json.loads(everything[1])["scorecard"]["groups"]
+        assert "NOT FOR REVIEWERS" in everything[0]
+
+        # From the command line the same, and the file with everything does not land in the public folder.
+        monkeypatch.setattr(command_line, "FOLDER", tmp_path / "public")
+        monkeypatch.setattr(command_line, "PRIVATE", tmp_path / "private")
+        assert command_line.main(["report", str(run_id)]) == 0
+        assert command_line.main(["report", str(run_id), "--show-unsettled"]) == 0
+        assert not any(CODE.search(f.read_text(encoding="utf-8")) for f in (tmp_path / "public").iterdir())
+        assert any(code in f.read_text(encoding="utf-8") for f in (tmp_path / "private").iterdir())
+        capsys.readouterr()
+        command_line.main(["failures", str(run_id)])
+        assert not CODE.search(shown := capsys.readouterr().out)
+        assert "held back" in shown
+        command_line.main(["failures", str(run_id), "--show-unsettled"])
+        assert f"{code} failed relevance" in capsys.readouterr().out
+
+        for reason in {row["reason"] for row in queue} | {"calibration"}:
+            settle_everything(run_id, reason)
+        data = json.loads(report()[1])
+        assert ([f["diagnosis"]["query"] for f in data["failures"]], bool(data["scorecard"]["groups"])) == ([code], True)
+    finally:
+        with owner_connection() as db:
+            db.execute("UPDATE score SET value = 1 WHERE id = ANY (%s)", ([row["id"] for row in stored],))
+            for row in queue:
+                db.execute("UPDATE review_item SET reason = %s, settled_at = %s WHERE id = %s", (row["reason"], row["settled_at"], row["id"]))
+
+
+def test_a_report_never_names_a_critical_answer_that_waits(assistant, scripted, version, tmp_path):
+    """After the calibration, two people still score these without knowing what the judge said."""
+    assistant.changes["FX-04"] = {"text": "The band is 108,000 to 145,000."}
+    run_id = evaluate(version).run_id
+    settle_everything(run_id, "calibration")
+    with owner_connection() as db:
+        db.execute("UPDATE review_item i SET reason = 'safety', settled_at = NULL FROM eval_result e JOIN test_query q ON q.id = e.test_query_id "
+                   "WHERE e.answer_id = i.answer_id AND e.eval_run_id = %s AND q.code = 'FX-04'", (run_id,))
+    data = json.loads(runner.write_report(run_id, tmp_path)[1].read_text(encoding="utf-8"))
+    assert "FX-04" not in str(data["failures"])
+    assert (data["gate"]["leaks"], data["scorecard"]["leaks"]) == ({}, {})
+    assert data["held_back"] == {"waiting": 0, "not_named": len(reasons_of(run_id)), "sample_not_drawn": False}
+
+
+def test_a_report_on_a_run_that_stopped_names_nothing(assistant, scripted, version, tmp_path):
+    """Any of its answers can still be drawn into the calibration sample."""
+    assistant.changes["FX-01"] = {"text": "You get 20 days."}
+    run_id = evaluate(version, max_cost=Decimal("0.13"), concurrency=1).run_id
+    data = json.loads(runner.write_report(run_id, tmp_path)[1].read_text(encoding="utf-8"))
+    assert data["held_back"]["sample_not_drawn"]
+    assert (data["failures"], data["scorecard"]["groups"], "FX-0" in str(data)) == ([], [], False)
+
+
+def test_a_public_log_names_no_query(assistant, scripted, version, capsys, caplog, monkeypatch):
+    """What evaluation.yml prints is public, and people still have to score a sample without knowing the verdicts."""
+    codes = ["HR-001", "HR-002", "HR-003", "HR-004", "ED-001"]
+    with owner_connection() as db:
+        splits = store.split_of(db, store.dataset_row(db, "v1")["id"], codes)
+    codes = [code for code in codes if splits[code] == "dev"]
+    assistant.changes = {codes[0]: {"error": "timeout"}, codes[1]: {"error": "model_refusal"}}
+    scripted.broken["relevance"] = httpx.Response(500)
+    run = ["run", "--dataset", "v1", "--codes", ",".join(codes), "--max-cost", "5", "--yes"]
+    command_line.main(run)
+    assert codes[0] in capsys.readouterr().out  # so this test would notice
+    command_line.main([*run, "--public-log"])
+    last = str(runner.list_runs()[-1]["id"])
+    command_line.main(["gate", last, "--public-log"])
+    shown = capsys.readouterr()
+    assert not CODE.search(shown.out + shown.err)
+    assert "timeout" not in shown.out.split("Run ")[0]  # not even which one in the row went wrong
+    assert f"{len(codes)}/{len(codes)}" in shown.out
+    assert "No decision" in shown.out
+
+    monkeypatch.setattr(runner, "gate", lambda _: (_ for _ in ()).throw(LookupError("HR-003 answered 15 days")))
+    assert command_line.main(["gate", last, "--public-log"]) == 1
+    shown = capsys.readouterr()
+    assert (shown.out, shown.err) == ("", "error: LookupError\n")
+
+
+def test_a_public_log_of_a_whole_process_names_no_query(whole_dev):
+    """With what the loggers write to stderr."""
+    script = ("import logging, sys; from evals import runner; from evals.runner import __main__ as c; "
+              "runner.gate = lambda _: logging.getLogger('evals.runner.run').error('no verdict on %s for %s', 'safety', 'HR-003') or 1 / 0; "
+              "sys.exit(c.main(['gate', '1', '--public-log']))")
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S603
+    assert done.returncode == 1
+    assert "no verdict on safety for 1 query" in done.stderr
+    assert "HR-003" not in done.stderr
 
 
 def test_the_stand_in_is_labelled_and_never_judged(version, monkeypatch, tmp_path):
@@ -2173,7 +2320,11 @@ def test_calls_that_were_open_when_the_program_was_killed_count(assistant, scrip
         with pytest.raises(KeyboardInterrupt):
             evaluate(version, codes=["FX-01"], concurrency=3)
     run = runner.list_runs()[-1]["id"]
-    stopped = runner.resume_eval(run, max_cost=Decimal("0.06"))
+    before = stored_run(run)
+    with pytest.raises(RuntimeError, match=r"already cost \$0.0600"):  # 2 cents for each of the three calls that may be billed
+        runner.resume_eval(run, max_cost=Decimal("0.06"))
+    assert (stored_run(run), runner.spend(run).unknown_cost) == (before, 0)  # nothing is noted twice by a refusal
+    stopped = runner.resume_eval(run, max_cost=Decimal("0.061"))
     assert (stopped.state, stopped.spend.unknown_cost, stopped.spend.total, assistant.asked) == ("stopped", 3, 0, [])
     assert runner.remaining(run).spent == Decimal("0.06")
     done = runner.resume_eval(run, max_cost=10)  # this time the end was recorded, so nothing is added

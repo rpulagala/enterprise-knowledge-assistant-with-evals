@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {"json": {"()": "ops.logs.JsonFormatter"}},
+  "handlers": {"out": {"class": "logging.StreamHandler", "formatter": "json", "stream": "ext://sys.stdout"}},
+  "root": {"level": "INFO", "handlers": ["out"]},
+  "loggers": {
+    "uvicorn": {"level": "INFO", "handlers": [], "propagate": true},
+    "uvicorn.error": {"level": "INFO", "handlers": [], "propagate": true},
+    "uvicorn.access": {"level": "INFO", "handlers": [], "propagate": true},
+    "anthropic": {"level": "WARNING"},
+    "httpx2": {"level": "WARNING"},
+    "httpcore2": {"level": "WARNING"},
+    "mcp": {"level": "WARNING"}
+  }
+}

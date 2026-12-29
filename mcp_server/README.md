@@ -16,6 +16,11 @@ ASSISTANT_ENV=development ASSISTANT_DEV_SIGN_IN=1 ASSISTANT_STAND_IN=1 python -m
 `ASSISTANT_STAND_IN=1` uses no model and costs nothing, and every reply says so.
 Leave it out to get real answers, which cost money.
 
+This starts the guarded server of `ops/server.py`.
+So `python -m ops.switch off "why"` stops its answers at the next request, and emergency numbers still show.
+Its log is one JSON object on a line, without questions, addresses or tokens.
+`ASSISTANT_THREADS` sets how many requests it works on at once, 200 if it is left out.
+
 ## Add it to Claude Code
 
 There are two ways.
@@ -59,6 +64,7 @@ Without them its route does not exist and nobody can sign in, so production acce
 The test split also needs a release reason, which is recorded.
 A run lives in the server, so stopping the server interrupts it.
 Continue it with `python -m evals.runner resume RUN --max-cost DOLLARS`.
+The ceiling covers the whole run, so one that is not above what the run has cost is refused.
 
 `/fernhollow:eval dev 6.50` gets the estimate and starts a run on the dev queries if it fits the ceiling.
 Without a ceiling it shows the estimate and asks.

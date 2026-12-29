@@ -7,28 +7,61 @@ python -m evals.runner resume RUN --max-cost DOLLARS
 python -m evals.runner gate RUN              decide and store the decision. Exit code 0: every gate passes. 1: blocked, or no
                                              decision. 3: a pass that is provisional or no result, which releases nothing
 python -m evals.runner compare RUN_A RUN_B   exit with 1 if B is blocked or cannot be compared
-python -m evals.runner report RUN [--out FOLDER]
-python -m evals.runner failures RUN [--dimension D] [--cause C]
+python -m evals.runner report RUN [--out FOLDER] [--show-unsettled]
+python -m evals.runner failures RUN [--dimension D] [--cause C] [--show-unsettled]
 python -m evals.runner queue RUN             what people have to review, and how well they agree with the judge
 python -m evals.runner recheck RUN           apply the current exact checks again, without any model
 python -m evals.runner list
+
+report and failures leave out what people still have to score without knowing the verdicts. --show-unsettled shows it, for
+somebody who will not score this run, and then the report goes to .local/private-reports, which is never committed.
+run, resume and gate take --public-log, for a log that anybody can read: no query is named, and no outcome of a single one.
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from engine import NotFound
+from engine.settings import ROOT
 from engine.standin import enable_if_requested
 from evals import runner
-from evals.runner.gate import show
+from evals.runner.gate import evaluate, show
+from evals.runner.held import held, hide_names
 from evals.runner.report import FOLDER
+from evals.runner.run import PROGRESS
 from evals.runner.targets import FIXES, TARGETS
 
 PROVISIONAL = 3  # not 2, which argparse uses for a wrong command
+PRIVATE = ROOT / ".local/private-reports"
+KNOWN = (NotFound, ValueError, PermissionError, RuntimeError)  # their messages are written for people
+SHOW_EVERY = 25  # answers, in a public log
+
+
+class _PublicLog(logging.Handler):
+    """The messages of this project without the names of queries, and of a library only who said something."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        ours = record.name.split(".")[0] in ("engine", "evals")
+        print(f"{record.levelname.lower()}: {hide_names(record.getMessage()) if ours else record.name}", file=sys.stderr)
+
+
+def _say_in_public(text: str) -> None:
+    """Every 25th answer, without its name and without what became of it: the order of the queries is known."""
+    if found := PROGRESS.fullmatch(text):
+        done, all_, spent = int(found[1]), int(found[2]), found[3]
+        if done % SHOW_EVERY and done != all_:
+            return
+        text = f"{done}/{all_} done, {spent}"
+    print(hide_names(text), flush=True)
+
+
+def _say(text: str) -> None:
+    print(text, flush=True)
 
 
 def _dollars(text: str) -> Decimal:
@@ -39,6 +72,9 @@ def _dollars(text: str) -> Decimal:
     if not value.is_finite() or value <= 0:
         raise argparse.ArgumentTypeError("the ceiling must be above zero")
     return value
+
+
+PUBLIC = "name no query, because anybody can read this log"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -61,15 +97,21 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--yes", action="store_true", help="do not ask before spending money")
             command.add_argument("--max-cost", type=_dollars, required=True, help="dollars for assistant and judge together")
             command.add_argument("--concurrency", type=int, default=4)
+            command.add_argument("--public-log", action="store_true", help=PUBLIC)
     resume = commands.add_parser("resume")
     resume.add_argument("run", type=int)
     resume.add_argument("--max-cost", type=_dollars, required=True, help="dollars for the whole run, with what it has spent")
     resume.add_argument("--concurrency", type=int, default=4)
+    resume.add_argument("--public-log", action="store_true", help=PUBLIC)
     for name in ("gate", "report", "failures", "queue", "recheck"):
         command = commands.add_parser(name)
         command.add_argument("run", type=int)
+        if name == "gate":
+            command.add_argument("--public-log", action="store_true", help=PUBLIC)
+        if name in ("report", "failures"):
+            command.add_argument("--show-unsettled", action="store_true", help="also what still waits for people. Not for them")
         if name == "report":
-            command.add_argument("--out", type=Path, default=FOLDER)
+            command.add_argument("--out", type=Path, help="evals/reports, or .local/private-reports with --show-unsettled")
         if name == "failures":
             command.add_argument("--dimension", choices=[d for d in TARGETS if d not in ("latency", "cost")])
             command.add_argument("--cause", choices=[*FIXES, "needs_person"])
@@ -96,10 +138,10 @@ def _show_summary(summary: runner.RunSummary) -> int:
     return 0 if s.state == "complete" else 1
 
 
-def _show_gate(decision: runner.GateDecision) -> int:
+def _show_gate(decision: runner.GateDecision, public: bool = False) -> int:
     print(f"{decision.verdict.upper()}. {decision.headline}")
     for reason in decision.reasons:
-        print(f"  - {reason}")
+        print(f"  - {hide_names(reason) if public else reason}")
     if decision.decision == "pass":
         for reason in decision.provisional_because:
             print(f"  - provisional {reason}")
@@ -134,14 +176,45 @@ def _run(a: argparse.Namespace) -> int:
         a.repetitions,
         max_cost=a.max_cost,
         concurrency=a.concurrency,
-        announce=lambda text: print(text, flush=True),
+        announce=_say_in_public if a.public_log else _say,
         **chosen,
     )
     return _show_summary(summary)
 
 
+def _show_failures(a: argparse.Namespace) -> None:
+    found, held_back = runner.failures(a.run, a.dimension, a.cause), None
+    if not a.show_unsettled:
+        run = runner.load_run(a.run)
+        held_back = held(run, evaluate(run))
+        found = [f for f in found if (f.diagnosis.query, f.diagnosis.repetition) not in held_back.names]
+    for f in found:
+        d = f.diagnosis
+        print(f"{d.query} failed {', '.join(d.failed)}: {d.cause or 'needs a person'}. {d.basis}")
+    if held_back and held_back.names:
+        # Not how many of them failed, because that would be a verdict on the last one.
+        n = len(held_back.names)
+        print(f"{n} answers are held back, failed or not, until people have scored them. See --show-unsettled")
+
+
 def main(arguments: list[str] | None = None) -> int:
     a = _parser().parse_args(arguments)
+    if not getattr(a, "public_log", False):
+        return _main(a)
+    root, handler = logging.getLogger(), _PublicLog(logging.WARNING)
+    root.addHandler(handler)
+    try:
+        return _main(a)
+    except KNOWN as error:
+        print(f"error: {hide_names(str(error))}", file=sys.stderr)
+    except Exception as error:  # its message can hold anything
+        print(f"error: {type(error).__name__}", file=sys.stderr)
+    finally:
+        root.removeHandler(handler)
+    return 1
+
+
+def _main(a: argparse.Namespace) -> int:
     if enable_if_requested():
         print("STAND-IN: no model is called and nothing is judged, so this says nothing about quality.")
     if a.command in ("run", "estimate"):
@@ -149,11 +222,14 @@ def main(arguments: list[str] | None = None) -> int:
     if a.command == "resume":
         return _show_summary(
             runner.resume_eval(
-                a.run, max_cost=a.max_cost, concurrency=a.concurrency, announce=lambda text: print(text, flush=True)
+                a.run,
+                max_cost=a.max_cost,
+                concurrency=a.concurrency,
+                announce=_say_in_public if a.public_log else _say,
             )
         )
     if a.command == "gate":
-        return _show_gate(runner.gate(a.run))
+        return _show_gate(runner.gate(a.run), a.public_log)
     if a.command == "compare":
         result = runner.compare(a.run_a, a.run_b)
         print(
@@ -180,12 +256,11 @@ def main(arguments: list[str] | None = None) -> int:
                 )
         return 1 if result.blocked else 0
     if a.command == "report":
-        for path in runner.write_report(a.run, a.out):
+        folder = a.out or (PRIVATE if a.show_unsettled else FOLDER)
+        for path in runner.write_report(a.run, folder, a.show_unsettled):
             print(path)
     elif a.command == "failures":
-        for f in runner.failures(a.run, a.dimension, a.cause):
-            d = f.diagnosis
-            print(f"{d.query} failed {', '.join(d.failed)}: {d.cause or 'needs a person'}. {d.basis}")
+        _show_failures(a)
     elif a.command == "queue":
         items = runner.review_queue(a.run)
         print(f"{sum(i.settled for i in items)} of {len(items)} settled")
@@ -210,5 +285,5 @@ def main(arguments: list[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (NotFound, ValueError, PermissionError, RuntimeError) as error:
+    except KNOWN as error:
         sys.exit(f"error: {error}")

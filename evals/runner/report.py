@@ -1,4 +1,7 @@
-"""A run as Markdown for people and JSON for programs. Every report says first how far it can be trusted."""
+"""A run as Markdown for people and JSON for programs. Every report says first how far it can be trusted.
+
+A report is a public file, and people score a sample of the answers without knowing the verdicts. Until that is settled it has
+no failures and no groups, and its scores leave the sample out, as in the console. See held.py."""
 
 from __future__ import annotations
 
@@ -11,6 +14,7 @@ from engine.settings import ROOT
 from evals.judges import scorer_name
 from evals.runner.causes import failures
 from evals.runner.gate import evaluate, show
+from evals.runner.held import Held, held, hide_names, rest_of
 from evals.runner.review import judge_agreement
 from evals.runner.run import spend
 from evals.runner.scoring import scorecard
@@ -18,6 +22,8 @@ from evals.runner.store import CHECKER, history, load_run
 from evals.runner.targets import TARGETS
 
 FOLDER = ROOT / "evals/reports"
+_FROM_VERDICTS = ("measures", "leaks", "rouge_l", "first_token_p95", "human_decided", "right_outcome", "right_meaning")
+WAITS = "not told until the calibration sample is settled"
 LEFT_OUT = "BERTScore was left out, because it needs a library that this project does not install"
 
 
@@ -47,10 +53,53 @@ def labels(run, agreement, decision) -> list[str]:
     return found
 
 
-def build(run_id: int) -> dict:
-    """Everything the report holds, ready for JSON."""
+def _held_labels(back: Held) -> list[str]:
+    found = []
+    if back.sample_not_drawn:
+        found.append("Failures of single queries are left out, because any answer can still be drawn into the blind sample.")
+    elif back.waiting:
+        found.append(
+            "Failures of single queries are left out, because people still have to score a blind sample. No score here counts "
+            f"the {len(back.waiting)} answers in it."
+        )
+    elif back.names:
+        found.append(f"{len(back.names)} answers are not named here, failed or not, because people still have to score them.")
+    if back.everything:
+        found.append("Scores of groups are left out too, because a small group gives its answers away by subtraction.")
+    return found
+
+
+def _without_names(value, codes: set[str]):
+    """Every text in it without the names of these queries."""
+    if isinstance(value, dict):
+        return {key: _without_names(v, codes) for key, v in value.items() if key.split(" ")[0] not in codes}
+    if isinstance(value, list):
+        return [_without_names(v, codes) for v in value]
+    return hide_names(value, codes) if isinstance(value, str) else value
+
+
+def build(run_id: int, show_unsettled: bool = False) -> dict:
+    """Everything the report holds, ready for JSON. show_unsettled gives what reviewers of this run must not see."""
     run = load_run(run_id)
     row, agreement, card, decision = run.row, judge_agreement(run), scorecard(run), evaluate(run)
+    back, failed = held(run, decision), failures(run)
+    if show_unsettled:
+        extra = ["NOT FOR REVIEWERS: it shows verdicts on answers that people still have to score."] if back.names else []
+        kept, codes, note = failed, set(), None
+    else:
+        if back.waiting:
+            part, decision = rest_of(run, decision, back.waiting)
+            seen = scorecard(part)
+            # How many answers there are, and who gave them, says nothing about a verdict.
+            card = card.model_copy(update={name: getattr(seen, name) for name in _FROM_VERDICTS})
+        if back.everything:
+            card = card.model_copy(update={"groups": []})
+        kept = [] if back.everything else [f for f in failed if (f.diagnosis.query, f.diagnosis.repetition) not in back.names]
+        codes = {code for code, _ in back.names}
+        extra = _held_labels(back)
+        # Never how many of them failed, because of a single one that would be its verdict.
+        note = {"waiting": len(back.waiting), "not_named": len(back.names), "sample_not_drawn": back.sample_not_drawn}
+        note = note if extra else None
     with owner_connection() as db:
         events = history(db, run_id)
         verified = db.execute(
@@ -59,8 +108,9 @@ def build(run_id: int) -> dict:
         ).fetchone()
         uses = db.execute("SELECT count(DISTINCT target) AS n FROM audit_event WHERE action = 'test_split_used'").fetchone()["n"]
     commit, _, dirty = (row["git_commit"] or "unknown").partition("+")
-    return {
-        "labels": labels(run, agreement, decision),
+    data = {
+        "labels": labels(run, agreement, decision) + extra,
+        "held_back": note,
         "written_at": datetime.now(UTC).isoformat(),
         "run": {
             "id": run_id,
@@ -110,7 +160,7 @@ def build(run_id: int) -> dict:
         "gate": decision.model_dump(mode="json"),
         "scorecard": card.model_dump(mode="json"),
         "spend": spend(run_id).model_dump(mode="json") | {"total": str(spend(run_id).total)},
-        "failures": [f.model_dump(mode="json") for f in failures(run)],
+        "failures": [f.model_dump(mode="json") for f in kept],
         "not_scored": [
             {"query": i.name, "status": i.status, "error": i.reply.error_class if i.reply else "not stored"}
             for i in run.items
@@ -120,6 +170,13 @@ def build(run_id: int) -> dict:
         "test_split_uses": uses,
         "events": [{**e, "occurred_at": e["occurred_at"].isoformat()} for e in events],
     }
+    named = ("labels", "gate", "scorecard", "not_scored", "events")
+    data |= {key: _without_names(data[key], codes) for key in named}
+    if note and back.waiting:  # it counts every answer, so beside the scores here it would say how the others did
+        data["run"] |= {"decision": WAITS if row["decision"] else None}
+        data["events"] = [e | {"outcome": WAITS, "reason": None} if e["action"] == "gate_decided" else e for e in data["events"]]
+    data["run"]["cleared_because"] = _without_names(data["run"]["cleared_because"], codes)
+    return data
 
 
 def _cell(text: object) -> str:
@@ -183,11 +240,13 @@ def markdown(data: dict) -> str:
     lines += [
         "## By group",
         "",
-        "Small groups have wide margins. Each cell gives the score, its margin and the number of queries.",
+        "Small groups have wide margins. Each cell gives the score, its margin and the number of queries."
+        if card["groups"]
+        else "Left out until people have settled the calibration sample.",
         "",
     ]
     names = list(TARGETS)
-    lines += _table(
+    lines += [] if not card["groups"] else _table(
         ["Group", "Answers", *names],
         [
             [
@@ -221,6 +280,8 @@ def markdown(data: dict) -> str:
                 for f in data["failures"]
             ],
         )
+    elif data["held_back"]:
+        lines += ["Left out until people have scored their answers.", ""]
     else:
         lines += ["No scored query failed.", ""]
 
@@ -301,9 +362,9 @@ def markdown(data: dict) -> str:
     return "\n".join(lines)
 
 
-def write_report(run_id: int, folder: Path = FOLDER) -> tuple[Path, Path]:
+def write_report(run_id: int, folder: Path = FOLDER, show_unsettled: bool = False) -> tuple[Path, Path]:
     """Write the Markdown and JSON files and return their paths. Writing again replaces the report of the same run."""
-    data = build(run_id)
+    data = build(run_id, show_unsettled)
     folder.mkdir(parents=True, exist_ok=True)
     kind = "stand-in-" if any(label.startswith("STAND-IN") for label in data["labels"]) else ""
     name = f"{data['run']['started_at'][:19].replace(':', '')}-run-{run_id}-{kind}{data['assistant']['version']}"

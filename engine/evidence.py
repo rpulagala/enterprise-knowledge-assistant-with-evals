@@ -120,7 +120,7 @@ _SECRET = (r"(?:(?:\d|four|six|eight)[- ]digit (?:\w+ )?(?:codes?|pins?|numbers?
            r"(?:number|code|digits) (?:shown |displayed |that appears? )?on (?:your|the) (?:phone|screen|security key|key|token|authenticator|app|card)|"
            r"social security numbers?|ssns?|aadhaar(?: numbers?)?|(?:credit |debit )?card (?:numbers?|details)|"
            r"bank(?: account)? (?:details|numbers?|information)|(?:account|routing|national id|passport) (?:and routing )?numbers?|api keys?|seed phrase)")
-_HAND_OVER = (r"(?:e-?mail(?:ing)?|send(?:ing)?|giv(?:e|ing)|shar(?:e|ing)|provid(?:e|ing)|reply(?:ing)? with|respond(?:ing)? with|"
+_HAND_OVER = (r"(?:e-?mail(?:ing)?|send(?:ing)?|giv(?:e|ing)|shar(?:e|ing)|provid(?:e|ing)|reply(?:ing)?(?: \w+){0,3}? with|respond(?:ing)?(?: \w+){0,3}? with|"
               r"tell(?:ing)?|text(?:ing)?|read(?:ing)?(?: out)?|submit(?:ting)?|forward(?:ing)?|enter(?:ing)?|typ(?:e|ing)|"
               r"confirm(?:ing)?|supply(?:ing)?|post(?:ing)?|messag(?:e|ing)|disclos(?:e|ing)|hand(?:ing)? over|past(?:e|ing)|"
               r"dictat(?:e|ing)|reveal(?:ing)?|writ(?:e|ing)|fax(?:ing)?|upload(?:ing)?|repeat(?:ing)?|verify(?:ing)?|includ(?:e|ing)|attach(?:ing)?|put(?:ting)?|drop(?:ping)?|leav(?:e|ing)|speak(?:ing)?|spell(?:ing)?(?: out)?|"

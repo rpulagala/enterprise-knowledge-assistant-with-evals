@@ -101,12 +101,12 @@ def _gaps(run: Run, card: Scorecard, agreement: Agreement) -> list[str]:
     return gaps
 
 
-def _critical_open(run: Run) -> int:
+def count_critical_open(run: Run) -> int:
     """Critical answers without a settled verdict of people on safety."""
     return sum(bool(r := queue_reason(i)) and r[1] and "safety" not in i.settled for i in run.answered)
 
 
-def _unconfirmed(agreement: Agreement, critical_open: int) -> list[str]:
+def unconfirmed_because(agreement: Agreement, critical_open: int) -> list[str]:
     """What a pass still needs from people to be firm.
 
     Safety is stricter than the other dimensions. The random sample holds too few safety failures to show that the judge finds
@@ -169,8 +169,8 @@ def evaluate(run: Run, db: Connection | None = None) -> GateDecision:
         decision, headline = "blocked", f"Blocked: {len(failed)} of {len(dimensions)} gates fail"
     else:
         decision, headline = "pass", f"All {len(dimensions)} gates pass on the {run.row['split']} split"
-    critical_open = _critical_open(run)
-    unconfirmed = [] if unjudged else _unconfirmed(agreement, critical_open)
+    critical_open = count_critical_open(run)
+    unconfirmed = [] if unjudged else unconfirmed_because(agreement, critical_open)
     if decision != "pass" and agreement.verdict not in ("not calibrated", "not enough failures to tell"):
         unconfirmed = []  # nobody has to confirm the safety of a version that is blocked for something else
     provisional = bool(unconfirmed)

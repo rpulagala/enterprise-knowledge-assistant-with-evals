@@ -12,7 +12,7 @@ import re
 import threading
 from collections import Counter, OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -26,12 +26,14 @@ from engine.operations.documents import Conflict
 from engine.operations.test_set import QUERY_AUTHORS, may_see_query
 from engine.types import Employee, NotFound
 from evals import runner
+from evals.runner import held
 from evals.runner.estimate import Estimate
-from evals.runner.gate import GateDecision, _critical_open, _unconfirmed
+from evals.runner.gate import GateDecision
+from evals.runner.held import unsettled
 from evals.runner.run import stand_in_requested
 from evals.runner.scoring import JUDGED, Scorecard
 from evals.runner.store import Run, load_run, why_cleared
-from evals.runner.targets import BUSINESS_IMPACT, FIXES, MIN_COVERAGE
+from evals.runner.targets import BUSINESS_IMPACT, FIXES
 
 log = logging.getLogger(__name__)
 RunState = Literal["complete", "running", "stopped", "interrupted"]
@@ -435,31 +437,11 @@ def _release_reason(run_id: int, reason: str | None, viewer: Employee) -> Cleare
 def unsettled_calibration(run_id: int) -> set[tuple[str, int]]:
     """(query, repetition) of the answers in the calibration sample that people have not settled. Nobody may learn what the
     judge said of one, and a score of a few answers says it to whoever subtracts the failures that they can see."""
-    with owner_connection() as db:
-        rows = db.execute(
-            """SELECT q.code, e.repetition FROM review_item i JOIN eval_result e ON e.answer_id = i.answer_id
-               JOIN test_query q ON q.id = e.test_query_id
-               WHERE e.eval_run_id = %s AND i.reason = 'calibration' AND i.settled_at IS NULL""",
-            (run_id,),
-        ).fetchall()
-    return {(r["code"], r["repetition"]) for r in rows}
+    return unsettled(run_id, calibration_only=True)
 
 
 def sample_not_drawn(loaded: Loaded) -> bool:
-    """Whether any answer of this run can still end up in the calibration sample. It is drawn when a run of a whole split is
-    complete, from all of its answers, so whoever scores it must not have read the verdicts of a run that stopped."""
-    r = loaded.run.row
-    return bool(
-        r["split"]
-        and r["judge_model"]
-        and r["completed_at"] is None
-        and loaded.decision.judge_verdict in ("not calibrated", "not enough failures to tell")
-    )
-
-
-def without(run: Run, held: set[tuple[str, int]]) -> Run:
-    items = [i for i in run.items if (i.query.code, i.repetition) not in held]
-    return replace(run, items=items, planned=run.planned - (len(run.items) - len(items)))
+    return held.sample_not_drawn(loaded.run, loaded.decision)
 
 
 def shown(run_id: int) -> tuple[Loaded, Loaded, int]:
@@ -471,38 +453,9 @@ def shown(run_id: int) -> tuple[Loaded, Loaded, int]:
     loaded, waiting = load(run_id), unsettled_calibration(run_id)
     if not waiting:
         return loaded, loaded, 0
-    part = without(loaded.run, waiting)
-    # Whether enough answers have a score says nothing about a verdict, and it is known of the whole run.
-    if loaded.card.coverage >= MIN_COVERAGE:
-        part = replace(part, planned=max(1, len(part.scored)))
-    decision = runner.evaluate(part)
-    of_all = {prefix: next((r for r in loaded.decision.reasons if r.startswith(prefix)), None) for prefix in _ABOUT_THE_WHOLE}
-    reasons = [next((of_all[p] or r for p in _ABOUT_THE_WHOLE if r.startswith(p)), r) for r in decision.reasons]
-    # What a firm pass needs from people includes the answers that wait. Neither count depends on a verdict.
-    critical = _critical_open(loaded.run)
-    because = _unconfirmed(runner.judge_agreement(loaded.run), critical) if loaded.run.row["judge_model"] else []
-    settle = f"until people have settled {_answers(len(waiting))} of the calibration sample"
-    passed = decision.decision == "pass"
-    decision = decision.model_copy(
-        update={
-            "reasons": reasons,
-            "critical_open": critical,
-            "provisional_because": (because or [settle]) if decision.provisional or passed else [],
-            "provisional": decision.provisional or passed,
-            "headline": decision.headline if decision.provisional or not passed else f"{decision.headline}, provisional {settle}",
-            "verdict": "provisional pass" if decision.verdict == "pass" else decision.verdict,
-            "release_ready": False,
-        }
-    )
+    part, decision = held.rest_of(loaded.run, loaded.decision, waiting)
     keep = [f for f in loaded.failures if (f.diagnosis.query, f.diagnosis.repetition) not in waiting]
     return loaded, Loaded(part, runner.scorecard(part), decision, keep), len(waiting)
-
-
-_ABOUT_THE_WHOLE = ("only ", "it has not finished")  # how the gate begins a reason about the number of answers
-
-
-def _answers(n: int) -> str:
-    return "1 answer" if n == 1 else f"{n} answers"
 
 
 def _groups(whole: Loaded, part: Loaded, undrawn: bool) -> list[GroupScore]:

@@ -1,0 +1,133 @@
+{
+  "note": "After the worker threads became a setting with 200 as its default, and /health stopped needing one. 90 seconds for each rate. Compare it with the first run in results-2026-12-28.json, which had 40 threads. Another agent was testing the demo in headless Chrome on the same computer when it began, and had finished when it ended. The load average was 4.9 before and 2.5 after, on 12 cores.",
+  "command": "python -m ops.load.run --rates 60,720,1200",
+  "runs": [
+    {
+      "measured": "Our own system on one computer, with one server process. The model is a stand-in with a random delay, so this says nothing about the provider",
+      "written_at": "2026-12-29T04:22:03+00:00",
+      "machine": "arm64, 12 cores",
+      "model_delay": "lognormal, median 2.21 s, P95 3.35 s",
+      "quick": false,
+      "worker_threads": 200,
+      "stages": [
+        {
+          "offered_per_minute": 60,
+          "answered_per_minute": 60.0,
+          "asked": 70,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2062.0,
+              "p95": 3736.4,
+              "max": 3922.9
+            },
+            "safety notice": {
+              "p50": 1.1,
+              "p95": 1.7,
+              "max": 3.2
+            },
+            "open a source": {
+              "p50": 2.2,
+              "p95": 4.0,
+              "max": 5.3
+            },
+            "feedback": {
+              "p50": 1.8,
+              "p95": 3.0,
+              "max": 3.0
+            }
+          },
+          "health_ms_max": 1.7,
+          "memory_mb": [
+            262.2,
+            262.5
+          ],
+          "cpu_percent_median": 1.2,
+          "threads_max": 9,
+          "connections_max": 3,
+          "active_max": 0
+        },
+        {
+          "offered_per_minute": 720,
+          "answered_per_minute": 720.0,
+          "asked": 840,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2292.6,
+              "p95": 3429.5,
+              "max": 5426.9
+            },
+            "safety notice": {
+              "p50": 9.0,
+              "p95": 23.0,
+              "max": 28.4
+            },
+            "open a source": {
+              "p50": 3.7,
+              "p95": 8.0,
+              "max": 29.5
+            },
+            "feedback": {
+              "p50": 2.8,
+              "p95": 5.6,
+              "max": 21.3
+            }
+          },
+          "health_ms_max": 5.8,
+          "memory_mb": [
+            280.8,
+            281.8
+          ],
+          "cpu_percent_median": 20.2,
+          "threads_max": 77,
+          "connections_max": 22,
+          "active_max": 0
+        },
+        {
+          "offered_per_minute": 1200,
+          "answered_per_minute": 1200.0,
+          "asked": 1400,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2292.1,
+              "p95": 3364.6,
+              "max": 5522.8
+            },
+            "safety notice": {
+              "p50": 7.2,
+              "p95": 20.0,
+              "max": 35.4
+            },
+            "open a source": {
+              "p50": 3.5,
+              "p95": 10.8,
+              "max": 27.9
+            },
+            "feedback": {
+              "p50": 2.7,
+              "p95": 12.8,
+              "max": 32.1
+            }
+          },
+          "health_ms_max": 4.2,
+          "memory_mb": [
+            290.8,
+            292.7
+          ],
+          "cpu_percent_median": 34.9,
+          "threads_max": 128,
+          "connections_max": 26,
+          "active_max": 0
+        }
+      ]
+    }
+  ]
+}

@@ -20,14 +20,15 @@ os.environ |= {
     "ASSISTANT_STAND_IN": "1",
     "OPENROUTER_API_KEY": "stand-in-key",
     "ANTHROPIC_API_KEY": "",
+    "ASSISTANT_OFF_FILE": os.environ.get("ASSISTANT_OFF_FILE") or "/nonexistent/off",  # never the switch of this computer
 }
 
 import httpx2 as httpx  # noqa: E402
 import uvicorn  # noqa: E402
 from scripted import answer_on_the_ask_screen  # noqa: E402
 
-from api.main import app  # noqa: E402
 from engine import gateway  # noqa: E402
+from ops.server import api  # noqa: E402
 
 gateway.set_transport(httpx.MockTransport(answer_on_the_ask_screen))
-uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
+uvicorn.run(api, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning", log_config="ops/logging.json")

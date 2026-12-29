@@ -22,6 +22,7 @@ from engine.embeddings import embed
 from engine.operations.access import Cleared, Reader, reading_rights
 from engine.operations.documents import Conflict
 from engine.operations.monitoring import LIVE
+from engine.privacy import remove_personal_data
 from engine.text import clean
 from engine.types import Employee, NotFound
 
@@ -197,6 +198,7 @@ def draft_request(
 ) -> Gap:
     """Write the request to the owner, or store the wording that a person gave it."""
     owner, topic, text = (clean(value or "").replace(END, "").strip() for value in (owner, topic, text))
+    topic, text = remove_personal_data(topic).text, remove_personal_data(text).text  # the owner has to be one from the list
     with owner_connection() as db:
         db.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))  # so that two people never give two topics one name
         gap, owners = _change(db, gap_id, person)

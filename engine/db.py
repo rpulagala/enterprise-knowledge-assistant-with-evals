@@ -19,11 +19,13 @@ from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from psycopg_pool import PoolTimeout
 
-from engine.settings import database_url
+from engine.settings import database_url, worker_threads
 
 ASK_ROLE = "knowledge_ask"
 WAIT = 5  # seconds for a free connection, and for a server that does not reply
 KEEP = 60  # seconds that an unused connection stays open
+OWNER_CONNECTIONS = 20
+ASK_CONNECTIONS = (10, 25)  # the fewest and the most
 type Connection = psycopg.Connection[dict]
 
 
@@ -166,12 +168,23 @@ def _pool(url: str, role: str | None, most: int, limits: Limits | None = None) -
         return _pools[url, role]
 
 
+def pool_sizes() -> tuple[int, int]:
+    """The most connections of one process, as (ask, owner). They follow from the number of worker threads.
+
+    One for eight threads is plenty, because a question holds a connection for a few milliseconds, and never while the model
+    writes. Whoever finds none free waits for up to WAIT seconds. The upper limit keeps the API and the Claude Code server
+    together below the 97 connections that a standard Postgres gives to ordinary users, whatever the number of threads.
+    """
+    fewest, most = ASK_CONNECTIONS
+    return min(most, max(fewest, worker_threads() // 8)), OWNER_CONNECTIONS
+
+
 def _ask_pool(url: str) -> ConnectionPool:
-    return _pool(url, ASK_ROLE, 10, Limits())
+    return _pool(url, ASK_ROLE, pool_sizes()[0], Limits())
 
 
 def _owner_pool(url: str) -> ConnectionPool:
-    return _pool(url, None, 20)
+    return _pool(url, None, pool_sizes()[1])
 
 
 @contextmanager

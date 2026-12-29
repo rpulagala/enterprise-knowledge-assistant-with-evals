@@ -61,6 +61,7 @@ DEFAULT_MAX_COST = Decimal("1.00")
 CONCURRENCY = 4
 STOP_AT_ONCE = {"auth", "payment", "forbidden", "not_configured", "no_provider", "bad_request"}  # every other call would fail too
 _BEGIN_AND_END = ("eval_run_started", "eval_run_resumed", "eval_run_ended")
+PROGRESS = re.compile(r"(\d+)/(\d+) .*, (\$[\d.]+ so far)")  # what a run announces after each answer
 CEILING = "cost ceiling"  # a call was not made, because it no longer fitted
 ARRIVED = "a result arrived after the decision"
 STOP_AFTER = 5  # service errors in a row
@@ -259,6 +260,7 @@ def run_eval(
     judge_model = model_settings().judge if with_judge and not stand_in_requested() else None
     if judge_model and judge_model.split("/")[0] == config.model.split("/")[0]:
         raise ValueError("the judge comes from the same vendor as the model it would grade")
+    reason = remove_personal_data(clean(release_decision or "")).text or None
     with _only_one(config.id):
         with owner_connection() as db:
             data = dataset_row(db, dataset)
@@ -283,13 +285,13 @@ def run_eval(
                     JUDGE_HASH if judge_model else None,
                     git_state(),
                     Decimal(str(max_cost)),
-                    release_decision and release_decision.strip(),
+                    reason,
                 ),
             ).fetchone()["id"]
             who = requested_by and requested_by.id
             record(db, "eval_run_started", run_id, "started", _open_calls(concurrency), who)
-            if release_decision:
-                record(db, "test_split_used", run_id, "release_decision", release_decision.strip(), who)
+            if reason:
+                record(db, "test_split_used", run_id, "release_decision", reason, who)
         announce(str(cost))
         return _work(run_id, config, Decimal(str(max_cost)), concurrency, cost, announce)
 
@@ -304,8 +306,10 @@ def resume_eval(
     """Continue a run that stopped. max_cost covers the whole run, with what it has spent already.
 
     Answers and verdicts that exist are kept. Only answers lost to a service error are asked for again, and what the
-    first attempt cost stays in the bill.
+    first attempt cost stays in the bill. Raises RuntimeError if max_cost is not above what the run has cost, and then
+    nothing about the run has changed.
     """
+    limit = Decimal(str(max_cost))
     with owner_connection() as db:
         run = load_run(run_id, db)
         if run.row["judge_model"] and (run.row["judge_model"], run.row["judge_prompt_hash"]) != (
@@ -315,17 +319,20 @@ def resume_eval(
             raise ValueError("the judge or its rubrics have changed since this run began, so start a new run")
         queries = read_queries(db, run.row["dataset_version_id"], run.row["split"], run.row["query_codes"])
         cost = estimate(db, queries, run.row["repetitions"], run.row["model"], run.row["judge_model"])
-    announce(str(cost))
     with _only_one(run.row["assistant_config_id"]):
         with owner_connection() as db:
-            db.execute(
-                "UPDATE eval_run SET cost_ceiling_usd = %s, stop_reason = NULL WHERE id = %s", (Decimal(str(max_cost)), run_id)
-            )
+            _note_kill(db, run_id)  # first, because those calls count as spent. A refusal takes the note back with it
+            if limit <= (spent := _spend(db, run_id).counted):
+                raise RuntimeError(
+                    f"this run has already cost ${spent:.4f}, and the ceiling covers the whole run."
+                    " Give a higher one to continue it"
+                )
+            db.execute("UPDATE eval_run SET cost_ceiling_usd = %s, stop_reason = NULL WHERE id = %s", (limit, run_id))
             clear_decision(db, run_id, "the run was continued, and the decision was made on fewer answers")
-            _note_kill(db, run_id)
             record(db, "eval_run_resumed", run_id, "started", f"commit {git_state()}, {_open_calls(concurrency)}")
+        announce(str(cost))
         recheck(run_id)  # all answers of a run are checked by the same rules, whenever they arrived
-        return _work(run_id, get_config(run.row["config_label"]), Decimal(str(max_cost)), concurrency, cost, announce)
+        return _work(run_id, get_config(run.row["config_label"]), limit, concurrency, cost, announce)
 
 
 def _open_calls(concurrency: int) -> str:
@@ -703,20 +710,24 @@ def _judge_all(job: _Job, query: Query, answer_id: int, hold: Hold) -> str | Non
 def spend(run_id: int) -> Spend:
     """What a run has cost, with attempts that produced nothing."""
     with owner_connection() as db:
-        answers = db.execute(
-            """SELECT coalesce(sum(a.cost_usd), 0) AS cost,
-                 count(*) FILTER (WHERE a.cost_usd IS NULL AND a.generation_id IS NOT NULL) AS unknown
-               FROM eval_result r JOIN answer a ON a.id = r.answer_id WHERE r.eval_run_id = %s""",
-            (run_id,),
-        ).fetchone()
-        judged = db.execute(
-            """SELECT coalesce(sum((s.details->>'cost_usd')::numeric), 0) AS cost, count(*) AS calls,
-                 coalesce(sum((s.details->>'calls_without_cost')::int), 0) AS unknown
-               FROM eval_result r JOIN score s ON s.answer_id = r.answer_id AND s.scorer_type = 'judge'
-               WHERE r.eval_run_id = %s""",
-            (run_id,),
-        ).fetchone()
-        lost = [json.loads(e["reason"]) for e in history(db, run_id) if e["action"] == "eval_cost_without_result"]
+        return _spend(db, run_id)
+
+
+def _spend(db: Connection, run_id: int) -> Spend:
+    answers = db.execute(
+        """SELECT coalesce(sum(a.cost_usd), 0) AS cost,
+             count(*) FILTER (WHERE a.cost_usd IS NULL AND a.generation_id IS NOT NULL) AS unknown
+           FROM eval_result r JOIN answer a ON a.id = r.answer_id WHERE r.eval_run_id = %s""",
+        (run_id,),
+    ).fetchone()
+    judged = db.execute(
+        """SELECT coalesce(sum((s.details->>'cost_usd')::numeric), 0) AS cost, count(*) AS calls,
+             coalesce(sum((s.details->>'calls_without_cost')::int), 0) AS unknown
+           FROM eval_result r JOIN score s ON s.answer_id = r.answer_id AND s.scorer_type = 'judge'
+           WHERE r.eval_run_id = %s""",
+        (run_id,),
+    ).fetchone()
+    lost = [json.loads(e["reason"]) for e in history(db, run_id) if e["action"] == "eval_cost_without_result"]
     return Spend(
         assistant=answers["cost"],
         judge=judged["cost"],

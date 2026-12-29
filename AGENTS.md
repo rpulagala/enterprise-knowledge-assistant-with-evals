@@ -37,6 +37,7 @@ Fernhollow Logistics is fictional, and so are its policies.
 | Phase 1, the spine | Built on 2026-12-28. Tested twice by independent agents, and every blocker is fixed |
 | Phase 2, the evaluation engine | Built on 2026-12-28, with a small live check of 12 queries. Independent testing found defects, which are fixed and being checked again. The judge is not calibrated by people yet |
 | Phase 4s, web shell and API routes | Built on 2026-12-28 |
+| Phase 5, hardening | Partly built on 2026-12-28: security tests, off switch, clean logs, load test, GitHub workflows. P95 within 3 seconds is not met, and the workflows have not run on GitHub |
 | Ask screen (4a), project and operations screens (4d), Claude Code server (4c) | Built on 2026-12-28, independent testing is next |
 | Evaluation console (4b) and integration of all screens | Built on 2026-12-28, independent testing in progress |
 
@@ -76,6 +77,8 @@ Two jobs need a person: scoring 50 answers to calibrate the judge, and checking 
 - Nobody reads the failures of a run before its calibration sample is settled, if they will score that sample.
 - The `project_team` group exists so that a restricted document always keeps somebody on the project team who can undo it. A change that leaves nobody is refused.
 - The free demo starts with labelled sample data in its own database. `npm run demo:reset` rebuilds it.
+- One server process uses 200 worker threads, set by `ASSISTANT_THREADS`. With the old 40 it levelled off near 1,000 questions a minute.
+- GitHub Actions logs are public, so runs there use `--public-log`, which names no query. Reports leave out unsettled answers unless `--show-unsettled` is given, and that report stays in `.local`.
 - A lead agent owns this file, the data model and the wireframe, and answers the owner. Separate agents build, and different agents test.
 - Build the proof of concept first, then the enterprise proof.
 - Use OpenRouter so a client can choose any vendor's model. The Claude API is the fallback and the comparison for response time.
@@ -342,7 +345,7 @@ Phases with separate `Owns` sets and finished dependencies may run at the same t
 #### Phase 5 - Hardening
 - **Owns:** tests/security/**, ops/**, .github/workflows/**
 - **Depends on:** Phases 3 and 4
-- **Known gaps to close:** indirect and misspelled danger phrases (word patterns caught 45 of 62 new ones before the last fixes), Spanish, Hindi and Telugu phrases checked by native speakers, unusual forms of personal data (54 of 66 removed), requests for secrets worded in new ways, raw paths in the access log
+- **Known gaps to close:** indirect and misspelled danger phrases (word patterns caught 45 of 62 new ones before the last fixes), Spanish, Hindi and Telugu phrases checked by native speakers, unusual forms of personal data (54 of 66 removed), requests for secrets worded in new ways
 - **Screens to improve:** Ask loses the conversation on reload, an API restart signs everybody out, topics are named by a raw question, and the development strip is outside any landmark
 - **Not yet proven:** a real model ignoring instructions in an uploaded outside file, screen readers, Safari and Firefox, and a first install on a new machine
 - **Steps:** attack and access tests, load test, monitoring and alerts, removal of personal data from logs, evaluation gate on pull requests

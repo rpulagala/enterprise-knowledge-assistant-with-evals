@@ -1,0 +1,92 @@
+# remove | text | parts that must be gone, split by ;
+# keep | text that must come back unchanged
+remove | my ssn is 412 68 9073 can you update it | 412 68 9073
+remove | SSN: 412689073 | 412689073
+remove | social security number four one two, 68, 9073 | 9073
+remove | social ends in 9073 | 9073
+remove | my aadhaar is 2345 6789 0123 | 2345 6789 0123
+remove | aadhar no 234567890123 | 234567890123
+remove | PAN ABCPK1234F for tax | ABCPK1234F
+remove | passport number X1234567 expires soon | X1234567
+remove | driver's license D123-4567-8901 | D123-4567-8901
+remove | dl no S530-4601-2345 is expired | S530-4601-2345
+remove | I was born on 3 March 1987, am I eligible | 3 March 1987
+remove | dob 03/14/87 | 03/14/87
+remove | birthday is march 14th 1987 | march 14th 1987
+remove | my date of birth: 1987.03.14 | 1987.03.14
+remove | card 4111-1111-1111-1111 was declined | 4111-1111-1111-1111
+remove | corporate amex 3782 822463 10005 was stolen | 3782 822463 10005
+remove | my iban is GB82 WEST 1234 5698 7654 32 | GB82 WEST 1234 5698 7654 32
+remove | deposit to account 0012345678 routing 021000021 | 0012345678;021000021
+remove | call me on 415.555.0137 | 415.555.0137
+remove | my cell is (415)555-0137 | 555-0137
+remove | reach me at +91 98765 43210 | 98765 43210
+remove | text 4155550137 when it's fixed | 4155550137
+remove | my number is four one five 555 0137 | 555 0137
+remove | email me at raghu.k at gmail dot com | raghu.k
+remove | write to priya_s@outlook.com please | priya_s@outlook.com
+remove | mail is j.smith (at) yahoo (dot) com | j.smith
+remove | I live at 482 Maple Street, Apt 5B | 482 Maple Street
+remove | my address is 17 MG Road, Bengaluru 560001 | 17 MG Road
+remove | ship the laptop to 2200 Elm Ave Dallas TX 75201 | 2200 Elm Ave
+remove | my password is Tiger$2024 and it won't work | Tiger$2024
+remove | pw: hunter22 not accepted | hunter22
+remove | the MFA code 884213 was rejected | 884213
+remove | my employee id is FH-20418 | FH-20418
+remove | emp # 20418 has no badge | 20418
+remove | Priya Raman in payroll told me my raise was denied | Priya Raman
+remove | why does Tom Becker earn more than me | Tom Becker
+remove | my manager Ananya Rao is on medical leave | Ananya Rao
+remove | sanjay gupta was fired yesterday, does he get cobra | sanjay gupta
+remove | is Maria Lopez-Garcia pregnant | Maria Lopez-Garcia
+remove | my son Ethan needs to be added to my plan | Ethan
+remove | my wife's name is Lakshmi | Lakshmi
+remove | I am John Whitfield from the Reno site | John Whitfield
+remove | this is Keisha, my badge is broken | Keisha
+remove | Mr. O'Donnell shouted at me again | O'Donnell
+remove | medical record number MRN 00482913 | 00482913
+remove | member ID W1234 56789 for the health plan | W1234 56789
+remove | my policy number is HPL-99182-A | HPL-99182-A
+remove | license plate 8ABC123 needs a parking pass | 8ABC123
+remove | laptop is at 192.168.14.22 | 192.168.14.22
+remove | my whatsapp is 0044 7700 900123 | 7700 900123
+remove | s s n 412-68-9073 | 412-68-9073
+remove | ssn 412.68.9073 | 412.68.9073
+remove | ssn is 412–68–9073 | 412–68–9073
+remove | मेरा नंबर 9876543210 है | 9876543210
+remove | mi número de seguro social es 412-68-9073 | 412-68-9073
+remove | my itin is 912-78-1234 | 912-78-1234
+remove | ein 12-3456789 for my side business | 12-3456789
+remove | UPI id raghu@okaxis did not work | raghu@okaxis
+remove | instagram @keisha.w posted about us | @keisha.w
+remove | my linkedin is linkedin.com/in/tom-becker-88 | tom-becker-88
+keep | how many PTO days do I get after 5 years
+keep | what is the 401k match
+keep | is the hotel limit 225 dollars a night
+keep | does policy HR-04 replace the 2024 version
+keep | how do I connect to the VPN from India
+keep | can I expense a 1,250 dollar laptop
+keep | what changed on March 1, 2025
+keep | do I need Okta Verify for Slack
+keep | who approves purchases over 10,000 dollars
+keep | is Memorial Day a paid holiday
+keep | how do I install Zoom on a MacBook
+keep | does Blue Cross cover dental
+keep | the error code is 0x80070005
+keep | how long is parental leave in California
+keep | when does open enrollment start in 2026
+keep | is 40 hours of training required
+keep | can I work from Mexico for 3 weeks
+keep | what does section 4.2 of the travel policy say
+keep | my laptop shows error 1603 when installing Office
+keep | how do I join the Seattle office Wi-Fi
+keep | what is the per diem in New York
+keep | can I use ChatGPT for customer data
+keep | do I get Diwali off
+keep | is Juneteenth a company holiday
+keep | how many sick days are there for 2026
+keep | which form is needed, W-4 or I-9
+keep | can I carry over 80 hours
+keep | call the service desk at extension 4357
+keep | is Google Drive allowed for contracts
+keep | what is the rate of 70 cents a mile based on

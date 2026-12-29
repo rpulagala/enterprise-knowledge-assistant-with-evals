@@ -1,0 +1,609 @@
+{
+  "note": "First run: 30 minutes at 60 a minute, then rising. Other tests ran on the same computer during its first 15 minutes. Second run: the same server with 200 worker threads. People ask in waves of 5 seconds every 10 seconds, so from 480 a minute the queue starts earlier than with even arrivals.",
+  "runs": [
+    {
+      "measured": "Our own system on one computer, with one server process. The model is a stand-in with a random delay, so this says nothing about the provider",
+      "written_at": "2026-12-29T03:49:35+00:00",
+      "machine": "arm64, 12 cores",
+      "model_delay": "lognormal, median 2.21 s, P95 3.35 s",
+      "quick": false,
+      "stages": [
+        {
+          "offered_per_minute": 60,
+          "answered_per_minute": 60.0,
+          "asked": 1780,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2218.4,
+              "p95": 3374.7,
+              "max": 5422.5
+            },
+            "safety notice": {
+              "p50": 1.4,
+              "p95": 4.8,
+              "max": 12.8
+            },
+            "open a source": {
+              "p50": 2.6,
+              "p95": 5.2,
+              "max": 15.7
+            },
+            "feedback": {
+              "p50": 2.2,
+              "p95": 5.0,
+              "max": 8.7
+            }
+          },
+          "health_ms_max": 4.8,
+          "memory_mb": [
+            281.8,
+            305.2
+          ],
+          "cpu_percent_median": 1.2,
+          "threads_max": 10,
+          "connections_max": 4,
+          "connections_active_max": 0
+        },
+        {
+          "offered_per_minute": 120,
+          "answered_per_minute": 120.0,
+          "asked": 140,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2211.0,
+              "p95": 3278.7,
+              "max": 3664.5
+            },
+            "safety notice": {
+              "p50": 1.7,
+              "p95": 6.8,
+              "max": 11.3
+            },
+            "open a source": {
+              "p50": 2.6,
+              "p95": 5.4,
+              "max": 10.3
+            },
+            "feedback": {
+              "p50": 3.0,
+              "p95": 4.3,
+              "max": 4.3
+            }
+          },
+          "health_ms_max": 9.9,
+          "memory_mb": [
+            284.2,
+            284.7
+          ],
+          "cpu_percent_median": 2.9,
+          "threads_max": 18,
+          "connections_max": 5,
+          "connections_active_max": 0
+        },
+        {
+          "offered_per_minute": 240,
+          "answered_per_minute": 240.0,
+          "asked": 280,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2257.9,
+              "p95": 3420.9,
+              "max": 4683.4
+            },
+            "safety notice": {
+              "p50": 1.7,
+              "p95": 7.9,
+              "max": 11.6
+            },
+            "open a source": {
+              "p50": 3.3,
+              "p95": 9.3,
+              "max": 14.2
+            },
+            "feedback": {
+              "p50": 2.3,
+              "p95": 3.7,
+              "max": 4.5
+            }
+          },
+          "health_ms_max": 3.4,
+          "memory_mb": [
+            287.1,
+            288.2
+          ],
+          "cpu_percent_median": 5.3,
+          "threads_max": 34,
+          "connections_max": 9,
+          "connections_active_max": 1
+        },
+        {
+          "offered_per_minute": 480,
+          "answered_per_minute": 480.0,
+          "asked": 560,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2701.5,
+              "p95": 3750.5,
+              "max": 5469.8
+            },
+            "safety notice": {
+              "p50": 1.9,
+              "p95": 4.1,
+              "max": 13.4
+            },
+            "open a source": {
+              "p50": 3.8,
+              "p95": 870.4,
+              "max": 1612.3
+            },
+            "feedback": {
+              "p50": 2.7,
+              "p95": 1224.9,
+              "max": 1366.0
+            }
+          },
+          "health_ms_max": 3.4,
+          "memory_mb": [
+            289.7,
+            290.7
+          ],
+          "cpu_percent_median": 8.9,
+          "threads_max": 42,
+          "connections_max": 12,
+          "connections_active_max": 1
+        },
+        {
+          "offered_per_minute": 720,
+          "answered_per_minute": 720.0,
+          "asked": 840,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 3962.1,
+              "p95": 5085.7,
+              "max": 6501.6
+            },
+            "safety notice": {
+              "p50": 2.2,
+              "p95": 7.7,
+              "max": 13.2
+            },
+            "open a source": {
+              "p50": 416.3,
+              "p95": 2656.6,
+              "max": 3631.9
+            },
+            "feedback": {
+              "p50": 7.7,
+              "p95": 2489.9,
+              "max": 3481.3
+            }
+          },
+          "health_ms_max": 2195.8,
+          "memory_mb": [
+            291.2,
+            291.3
+          ],
+          "cpu_percent_median": 10.1,
+          "threads_max": 42,
+          "connections_max": 11,
+          "connections_active_max": 1
+        },
+        {
+          "offered_per_minute": 960,
+          "answered_per_minute": 962.6,
+          "asked": 1123,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 5400.4,
+              "p95": 6723.1,
+              "max": 7731.0
+            },
+            "safety notice": {
+              "p50": 1.3,
+              "p95": 6.4,
+              "max": 12.5
+            },
+            "open a source": {
+              "p50": 903.8,
+              "p95": 4580.8,
+              "max": 5637.6
+            },
+            "feedback": {
+              "p50": 499.0,
+              "p95": 5316.4,
+              "max": 6093.4
+            }
+          },
+          "health_ms_max": 3975.7,
+          "memory_mb": [
+            291.6,
+            291.7
+          ],
+          "cpu_percent_median": 12.2,
+          "threads_max": 42,
+          "connections_max": 11,
+          "connections_active_max": 0
+        },
+        {
+          "offered_per_minute": 1200,
+          "answered_per_minute": 1036.3,
+          "asked": 1209,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 8165.0,
+              "p95": 10341.1,
+              "max": 12369.0
+            },
+            "safety notice": {
+              "p50": 0.7,
+              "p95": 2.1,
+              "max": 6.2
+            },
+            "open a source": {
+              "p50": 5352.5,
+              "p95": 7412.4,
+              "max": 7883.1
+            },
+            "feedback": {
+              "p50": 5355.7,
+              "p95": 7361.0,
+              "max": 8156.7
+            }
+          },
+          "health_ms_max": 5089.9,
+          "memory_mb": [
+            293.1,
+            294.1
+          ],
+          "cpu_percent_median": 12.2,
+          "threads_max": 42,
+          "connections_max": 11,
+          "connections_active_max": 1
+        },
+        {
+          "offered_per_minute": 1500,
+          "answered_per_minute": 1031.1,
+          "asked": 1203,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 10956.7,
+              "p95": 12673.0,
+              "max": 14887.7
+            },
+            "safety notice": {
+              "p50": 0.7,
+              "p95": 2.0,
+              "max": 8.7
+            },
+            "open a source": {
+              "p50": 8716.3,
+              "p95": 9529.6,
+              "max": 10006.2
+            },
+            "feedback": {
+              "p50": 8749.3,
+              "p95": 9858.4,
+              "max": 10007.1
+            }
+          },
+          "health_ms_max": 6476.6,
+          "memory_mb": [
+            295.4,
+            295.4
+          ],
+          "cpu_percent_median": 16.6,
+          "threads_max": 42,
+          "connections_max": 5,
+          "connections_active_max": 0
+        },
+        {
+          "offered_per_minute": 1800,
+          "answered_per_minute": 1056.9,
+          "asked": 1233,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 13052.2,
+              "p95": 14532.5,
+              "max": 16094.0
+            },
+            "safety notice": {
+              "p50": 1.1,
+              "p95": 2.2,
+              "max": 11.6
+            },
+            "open a source": {
+              "p50": 10771.0,
+              "p95": 11874.2,
+              "max": 12430.4
+            },
+            "feedback": {
+              "p50": 10622.4,
+              "p95": 11925.6,
+              "max": 12376.7
+            }
+          },
+          "health_ms_max": 7982.0,
+          "memory_mb": [
+            296.9,
+            296.9
+          ],
+          "cpu_percent_median": 22.7,
+          "threads_max": 42,
+          "connections_max": 6,
+          "connections_active_max": 0
+        },
+        {
+          "offered_per_minute": 2400,
+          "answered_per_minute": 1038.9,
+          "asked": 1212,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 17360.7,
+              "p95": 19162.3,
+              "max": 20922.2
+            },
+            "safety notice": {
+              "p50": 1.1,
+              "p95": 2.2,
+              "max": 8.2
+            },
+            "open a source": {
+              "p50": 15097.7,
+              "p95": 16546.6,
+              "max": 17369.8
+            },
+            "feedback": {
+              "p50": 15060.3,
+              "p95": 16496.3,
+              "max": 16888.2
+            }
+          },
+          "health_ms_max": 11380.8,
+          "memory_mb": [
+            301.5,
+            302.0
+          ],
+          "cpu_percent_median": 22.5,
+          "threads_max": 42,
+          "connections_max": 8,
+          "connections_active_max": 1
+        },
+        {
+          "offered_per_minute": 3600,
+          "answered_per_minute": 969.4,
+          "asked": 1131,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 25948.3,
+              "p95": 29314.5,
+              "max": 32955.8
+            },
+            "safety notice": {
+              "p50": 1.1,
+              "p95": 2.3,
+              "max": 14.2
+            },
+            "open a source": {
+              "p50": 23629.3,
+              "p95": 26390.7,
+              "max": 26759.2
+            },
+            "feedback": {
+              "p50": 23495.1,
+              "p95": 26431.4,
+              "max": 26491.4
+            }
+          },
+          "health_ms_max": 17198.4,
+          "memory_mb": [
+            312.6,
+            312.8
+          ],
+          "cpu_percent_median": 23.0,
+          "threads_max": 42,
+          "connections_max": 8,
+          "connections_active_max": 0
+        }
+      ]
+    },
+    {
+      "measured": "Our own system on one computer, with one server process. The model is a stand-in with a random delay, so this says nothing about the provider",
+      "written_at": "2026-12-29T03:53:08+00:00",
+      "machine": "arm64, 12 cores",
+      "model_delay": "lognormal, median 2.21 s, P95 3.35 s",
+      "quick": false,
+      "worker_threads": 200,
+      "stages": [
+        {
+          "offered_per_minute": 60,
+          "answered_per_minute": 80.0,
+          "asked": 20,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2188.0,
+              "p95": 3423.9,
+              "max": 3423.9
+            },
+            "safety notice": {
+              "p50": 2.9,
+              "p95": 3.9,
+              "max": 3.9
+            },
+            "open a source": {
+              "p50": 4.9,
+              "p95": 5.1,
+              "max": 5.1
+            },
+            "feedback": {
+              "p50": 4.7,
+              "p95": 4.7,
+              "max": 4.7
+            }
+          },
+          "health_ms_max": 3.5,
+          "memory_mb": [
+            263.7,
+            264.0
+          ],
+          "cpu_percent_median": 2.9,
+          "threads_max": 9,
+          "connections_max": 3,
+          "active_max": 0
+        },
+        {
+          "offered_per_minute": 960,
+          "answered_per_minute": 948.0,
+          "asked": 711,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2303.4,
+              "p95": 3495.5,
+              "max": 5471.9
+            },
+            "safety notice": {
+              "p50": 11.9,
+              "p95": 25.8,
+              "max": 34.1
+            },
+            "open a source": {
+              "p50": 3.9,
+              "p95": 14.6,
+              "max": 28.2
+            },
+            "feedback": {
+              "p50": 2.8,
+              "p95": 11.7,
+              "max": 38.2
+            }
+          },
+          "health_ms_max": 11.8,
+          "memory_mb": [
+            286.9,
+            288.1
+          ],
+          "cpu_percent_median": 33.0,
+          "threads_max": 112,
+          "connections_max": 11,
+          "active_max": 1
+        },
+        {
+          "offered_per_minute": 1500,
+          "answered_per_minute": 1436.0,
+          "asked": 1077,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2295.7,
+              "p95": 3455.7,
+              "max": 4849.2
+            },
+            "safety notice": {
+              "p50": 10.7,
+              "p95": 26.3,
+              "max": 30.2
+            },
+            "open a source": {
+              "p50": 3.5,
+              "p95": 12.6,
+              "max": 39.8
+            },
+            "feedback": {
+              "p50": 2.6,
+              "p95": 9.8,
+              "max": 25.2
+            }
+          },
+          "health_ms_max": 14.4,
+          "memory_mb": [
+            301.1,
+            302.2
+          ],
+          "cpu_percent_median": 47.2,
+          "threads_max": 170,
+          "connections_max": 11,
+          "active_max": 0
+        },
+        {
+          "offered_per_minute": 2400,
+          "answered_per_minute": 2341.3,
+          "asked": 1756,
+          "errors": 0,
+          "error_share": 0.0,
+          "error_kinds": {},
+          "ms": {
+            "ask": {
+              "p50": 2611.5,
+              "p95": 3818.7,
+              "max": 6009.5
+            },
+            "safety notice": {
+              "p50": 8.4,
+              "p95": 26.7,
+              "max": 30.7
+            },
+            "open a source": {
+              "p50": 4.4,
+              "p95": 579.1,
+              "max": 1224.0
+            },
+            "feedback": {
+              "p50": 3.1,
+              "p95": 412.8,
+              "max": 919.2
+            }
+          },
+          "health_ms_max": 11.2,
+          "memory_mb": [
+            317.8,
+            318.4
+          ],
+          "cpu_percent_median": 54.6,
+          "threads_max": 202,
+          "connections_max": 11,
+          "active_max": 0
+        }
+      ]
+    }
+  ]
+}

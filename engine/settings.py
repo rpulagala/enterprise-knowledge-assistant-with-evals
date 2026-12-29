@@ -8,6 +8,7 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+THREADS, MOST_THREADS = 200, 500  # see worker_threads()
 LOCAL_DATABASE = "postgresql://postgres@127.0.0.1:54329/knowledge"  # the cluster made by db/local.sh
 
 
@@ -29,6 +30,19 @@ def env(name: str, default: str = "") -> str:
 
 def database_url() -> str:
     return env("DATABASE_URL", LOCAL_DATABASE)
+
+
+def worker_threads() -> int:
+    """How many requests one server process works on at once: ASSISTANT_THREADS, or 200.
+
+    An answer keeps its thread for the two or three seconds that the model writes. In ops/load, 40 threads levelled off at about
+    1,000 answers a minute, and 200 kept up with 2,300. The number of database
+    connections follows from it, see pool_sizes() in engine/db.py.
+    """
+    text = env("ASSISTANT_THREADS", str(THREADS))
+    if not text.isdecimal() or not 1 <= int(text) <= MOST_THREADS:
+        raise ValueError(f"ASSISTANT_THREADS has to be a whole number from 1 to {MOST_THREADS}")
+    return int(text)
 
 
 def is_development() -> bool:

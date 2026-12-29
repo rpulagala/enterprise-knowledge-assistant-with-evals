@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.auth import Authenticator, DevelopmentSignIn, NoSignIn, development_sign_in_enabled
 from engine import get_employee, notice_without_answer, safety
+from engine.settings import worker_threads
 from engine.standin import enable_if_requested
 from mcp_server.tools import ASK, SIGN_IN, UNAVAILABLE, build, question_in
 
@@ -39,6 +40,8 @@ class SignedInOnly:
         self.security = TransportSecurityMiddleware(security)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":  # the first thing that a server sends, in the event loop that it will use
+            anyio.to_thread.current_default_thread_limiter().total_tokens = worker_threads()
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         request = Request(scope, receive)

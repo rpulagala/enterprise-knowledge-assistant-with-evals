@@ -56,9 +56,24 @@ Do this before showing the demo on another day too, because the made-up traffic 
 
 With real models or with `npm run dev`, the console is empty until the first evaluation run.
 
+### The off switch and the logs
+
+The start commands use the guarded servers of `ops/server.py`.
+Run this in the root of the repository to stop all answers at the next request, and `on` to go on:
+
+```bash
+.venv/bin/python -m ops.switch off "why"
+```
+
+Emergency numbers still show.
+The switch outlives a restart, and the start says so if the assistant is off.
+No log line holds a question, the address of a document or a token.
+`ops/RUNBOOK.md` has the rest.
+
 ### Other ports and databases
 
 To use other ports, set `PORT`, `API_PORT` or `MCP_PORT`.
+`ASSISTANT_THREADS` sets how many requests each Python server works on at once, 200 if it is left out.
 To use another database, put `DATABASE_URL=...` in front of the command.
 Only a database whose name begins with `knowledge_demo` gets sample data.
 
