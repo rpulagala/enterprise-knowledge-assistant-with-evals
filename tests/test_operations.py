@@ -566,11 +566,17 @@ def test_a_stopped_run_lists_no_failure_before_its_sample_is_drawn(as_, scripted
         assert (page["sample_not_drawn"], page["items"], page["all"], page["causes"], page["hidden_until_reviewed"]) == (True, [], 0, [], 2)
         card = person("get", f"/evaluation/runs/{run}/scorecard")
         assert card["sample_not_drawn"] is True
+        # Nor a total, because the scores after the draw would be missing exactly the answers that were drawn.
+        assert (card["decision"], card["verdict"], card["right_outcome"], card["critical_open"]) == ("incomplete", "no decision", None, 2)
+        assert {d["dimension"] for d in card["dimensions"] if d["observed"] is not None} == {"latency", "cost"}
         assert not [code for code in codes if code in str([page, card])]
         assert not [g for g in card["groups"] if any(g["scores"][d] is not None for d in ("accuracy", "safety"))]
         assert {d["failed_queries"] for d in card["dimensions"]} == {None}
         # Nor by comparing it with a run of one query.
         assert "sample" in person("get", f"/evaluation/compare?run_a={before}&run_b={run}", 422)["detail"]
+    team("post", f"/evaluation/runs/{run}/gate")
+    listed = next(r for r in team("get", "/evaluation/runs") if r["id"] == run)
+    assert (listed["decision"], listed["decision_waits"]) == (None, True)
     team("put", f"/evaluation/runs/{run}/failures/{codes[0]}/cause", 409, {"cause": "wrong_outcome"})
     with owner_connection() as db:  # out of the way of the tests that follow
         db.execute("ALTER TABLE eval_run DISABLE TRIGGER USER")

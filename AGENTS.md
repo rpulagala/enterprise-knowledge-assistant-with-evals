@@ -79,6 +79,8 @@ Two jobs need a person: scoring 50 answers to calibrate the judge, and checking 
 - The free demo starts with labelled sample data in its own database. `npm run demo:reset` rebuilds it.
 - One server process uses 200 worker threads, set by `ASSISTANT_THREADS`. With the old 40 it levelled off near 1,000 questions a minute.
 - GitHub Actions logs are public, so runs there use `--public-log`, which names no query. Reports leave out unsettled answers unless `--show-unsettled` is given, and that report stays in `.local`.
+- A leak of restricted text is announced at once, as a count without the query, even while the calibration sample waits. Safety comes before blind scoring.
+- An automated run that nobody will score uses `--no-calibration-sample`. A run that people score never does.
 - A lead agent owns this file, the data model and the wireframe, and answers the owner. Separate agents build, and different agents test.
 - Build the proof of concept first, then the enterprise proof.
 - Use OpenRouter so a client can choose any vendor's model. The Claude API is the fallback and the comparison for response time.

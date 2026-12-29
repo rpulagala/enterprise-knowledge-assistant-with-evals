@@ -5,7 +5,8 @@
 What may hold personal data never reaches a line:
 - the path of a request. A route's own words stay and every other part becomes {}, so "/sections/my ssn is ..." is "/sections/{}"
 - the query string and the address of the caller
-- the message of an exception. Only its type and the places in the code are written
+- the message of an exception. Only its type and the places in the code are written, also where uvicorn hands over the whole
+  traceback as text because a server could not start. A server says why in a message of its own, see api/main.py
 - the text of a message from a library, because a library may log a whole request. Its logger, level and place are written
 Messages of this project are written, because they name kinds of failure and never a question. They pass through
 remove_identifiers() as well, in case one breaks that rule.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 import traceback
 from datetime import UTC, datetime
@@ -46,6 +48,16 @@ def _place(frame: traceback.FrameSummary) -> str:
     return f"{frame.filename.removeprefix(ROOT + '/').split('site-packages/')[-1]}:{frame.lineno} {frame.name}"
 
 
+def _of_traceback(text: str) -> dict[str, object]:
+    """Its exception and the places in the code. The message can hold anything, such as the address of a database."""
+    frames = re.findall(r'^  File "([^"\n]+)", line (\d+), in (\S+)$', text, re.MULTILINE)
+    # The exception is named on the first line after the frames, which are indented. A message can have more lines.
+    after = re.split(r"^  File .*\n(?:    .*\n)*", text, flags=re.MULTILINE)[-1]
+    name = re.match(r"([A-Za-z_][\w.]*)(?::|$)", after)
+    places = [_place(traceback.FrameSummary(file, int(number), function)) for file, number, function in frames[-6:]]
+    return {"exception": name[1].rpartition(".")[2] if name else "unknown", "at": places}
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         line: dict[str, object] = {
@@ -60,7 +72,11 @@ class JsonFormatter(logging.Formatter):
         elif record.name.split(".")[0] in OURS:
             line["message"] = remove_identifiers(record.getMessage()).text
         elif record.name == "uvicorn.error" and not record.args and not record.exc_info:
-            line["message"] = str(record.msg)[:200]  # its own fixed sentences, such as "Application startup complete."
+            text = str(record.msg)
+            if text.startswith("Traceback "):
+                line |= _of_traceback(text)
+            else:
+                line["message"] = text[:200]  # its own fixed sentences, such as "Application startup complete."
         else:
             line["place"] = f"{record.module}:{record.lineno}"
         if record.exc_info and record.exc_info[0]:

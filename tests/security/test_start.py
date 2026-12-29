@@ -206,6 +206,19 @@ def test_a_wrong_number_of_threads_is_refused(monkeypatch, value):
         worker_threads()
 
 
+@pytest.mark.parametrize("command", [
+    ["mcp_server", "--port"],
+    ["uvicorn", "ops.server:claude_code", "--factory", "--log-config", "ops/logging.json", "--port"],
+    ["uvicorn", "ops.server:api", "--log-config", "ops/logging.json", "--port"],
+], ids=["claude code", "claude code with uvicorn", "api"])
+def test_no_server_starts_with_a_wrong_number_of_threads(security_database, command):
+    """The Claude Code server went on, and an urgent question got a bare 500. The log of the API left out the reason."""
+    done = subprocess.run([sys.executable, "-m", *command, str(free_ports(1)[0])], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False,  # noqa: S603
+                          env={**os.environ, "ASSISTANT_THREADS": "many", "ASSISTANT_ALERT_CHECK": "0", "DATABASE_URL": security_database})
+    assert done.returncode != 0
+    assert "does not start: ASSISTANT_THREADS has to be a whole number from 1 to 500" in done.stdout + done.stderr
+
+
 def test_two_servers_can_never_ask_postgres_for_more_connections_than_it_has(security_database, monkeypatch):
     with owner_connection() as db:
         most = int(db.execute("SHOW max_connections").fetchone()["max_connections"]) - int(db.execute("SHOW superuser_reserved_connections").fetchone()["superuser_reserved_connections"])

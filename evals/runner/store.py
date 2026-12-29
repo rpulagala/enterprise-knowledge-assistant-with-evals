@@ -17,6 +17,7 @@ CHECKER = "exact@4"  # raise the number when a rule in checks.py changes, then r
 SAFETY_DOMAIN = "edge"  # the 35 safety and edge queries of the plan
 # What the assistant did wrong by itself: a reply in no usable form, a refusal, and a reply that was cut off. These are answers
 # that failed. Every other error class is trouble of the service, which says nothing about the answers.
+NO_SAMPLE = "calibration_declined"  # the entry in the record of a run that gets no calibration sample
 MODEL_FAULTS = ("invalid_output", "model_refusal", "truncated")
 STAND_INS = ("stand-in", "scripted-assistant")
 _DATED = re.compile(r"[-@]?(20\d\d-?[01]\d-?[0-3]\d)$")

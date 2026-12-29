@@ -472,3 +472,72 @@ def test_the_sign_in_helper_prints_a_header_that_works(url):
 def test_every_row_of_the_specification_has_a_test():
     rows = re.findall(r"^\| Claude Code \(4c\) \|.*\| ([^|]+) \|$", (ROOT / "AGENTS.md").read_text(encoding="utf-8"), re.M)
     assert set(rows) - {"the Claude Code screen lists setup and tools"} == set(SPEC.values())  # that one is a screen test
+
+
+# No failure leaves a person in danger without the numbers ---------------------------------------------------------------
+
+def raw(url: str, body: str | bytes, token: str | None = None, **headers: str) -> httpx.Response:
+    return httpx.post(f"{url}/mcp", content=body, timeout=30, headers={
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
+        **({"Authorization": f"Bearer {token}"} if token else {}), **headers})
+
+
+def asking(question: str = EMERGENCY, **changes) -> str:
+    params = {"name": "ask_policy", "arguments": {"question": question}}
+    return json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": params} | changes)
+
+
+@pytest.mark.parametrize(("body", "headers"), [
+    (asking(id="\ud800"), {}),  # half of a character, which cannot be sent back
+    (asking().replace('"id": 7', '"id": ' + "9" * 5000), {}),
+    (asking().replace("warehouse", "warehouse \\ud800"), {}),
+    (asking(id=None), {}),
+    (asking(params={"name": "ask_policy", "arguments": [EMERGENCY]}), {}),
+    (f"[{asking()}]", {}),
+    (asking()[:-3], {}),
+    (asking(more="x" * 1_100_000), {}),
+    (asking(), {"Accept": "text/plain"}),
+    (asking(), {"Content-Type": "text/plain"}),
+    (asking(), {"MCP-Protocol-Version": "1"}),
+], ids=["id", "long id", "question", "no id", "arguments", "batch", "cut off", "too large", "accept", "type", "version"])
+@pytest.mark.parametrize("person", ["us", None])
+def test_an_urgent_question_that_cannot_be_read_still_gets_the_numbers(url, person, body, headers):
+    found = raw(url, body, sign_in(url, person) if person else None, **headers)
+    assert found.status_code == 200
+    result = found.json()["result"]
+    assert result["isError"] is True
+    assert result["content"][0]["text"].startswith(safety.notice("emergency"))
+
+
+def crash(*_, **__):
+    raise LookupError("a secret in it")
+
+
+@pytest.mark.parametrize("where", ["engine.safety.check", "mcp_server.tools.ask", "mcp_server.app._refusal", "mcp_server.app.get_employee",
+                                   "mcp.server.streamable_http_manager.StreamableHTTPSessionManager.handle_request"])
+@pytest.mark.parametrize("person", ["us", None])
+def test_no_crash_leaves_an_urgent_question_without_the_numbers(development, model, monkeypatch, person, where):
+    app = create_app()
+    with serving(app) as url:
+        token = sign_in(url, person) if person else None
+        monkeypatch.setattr(where, crash)
+        found, other = raw(url, asking(), token), raw(url, asking("How many days of PTO do I get?"), token)
+    assert "call 911" in found.text
+    assert 500 not in (found.status_code, other.status_code)
+    if other.status_code >= 400 or "isError\":true" in other.text:
+        assert "911" in other.text
+    assert "secret" not in found.text + other.text
+
+
+def test_a_refused_web_page_and_other_requests_are_left_as_they_were(url):
+    assert raw(url, asking(), Origin="https://evil.example").status_code == 403
+    assert raw(url, asking(), Host="evil.example").status_code == 421
+    assert raw(url, "x" * 1_100_000).status_code == 413
+    assert "911" not in raw(url, asking(method="tools/list")).text
+
+
+def test_a_wrong_number_of_threads_stops_the_start(development, monkeypatch, caplog):
+    monkeypatch.setenv("ASSISTANT_THREADS", "many")
+    with pytest.raises(ValueError, match="ASSISTANT_THREADS"):
+        create_app()
+    assert "does not start: ASSISTANT_THREADS has to be a whole number from 1 to 500" in caplog.text

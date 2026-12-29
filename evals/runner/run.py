@@ -38,6 +38,7 @@ from evals.runner.scoring import JUDGED, Spend, judge_applies, scorecard
 from evals.runner.store import (
     CHECKER,
     MODEL_FAULTS,
+    NO_SAMPLE,
     Item,
     Query,
     Run,
@@ -61,7 +62,8 @@ DEFAULT_MAX_COST = Decimal("1.00")
 CONCURRENCY = 4
 STOP_AT_ONCE = {"auth", "payment", "forbidden", "not_configured", "no_provider", "bad_request"}  # every other call would fail too
 _BEGIN_AND_END = ("eval_run_started", "eval_run_resumed", "eval_run_ended")
-PROGRESS = re.compile(r"(\d+)/(\d+) .*, (\$[\d.]+ so far)")  # what a run announces after each answer
+PROGRESS = re.compile(r"(\d+)/(\d+) [^,]*(, \$[\d.]+ so far)?")  # what a run announces after each answer
+TELL_COST = 25  # answers of a whole split. The cost after each one would show which got no verdict, because it had failed
 CEILING = "cost ceiling"  # a call was not made, because it no longer fitted
 ARRIVED = "a result arrived after the decision"
 STOP_AFTER = 5  # service errors in a row
@@ -247,12 +249,14 @@ def run_eval(
     requested_by: Employee | None = None,
     trigger: str = "manual",
     document_version_id: int | None = None,
+    calibration_sample: bool = True,
     announce: Callable[[str], None] = log.info,
 ) -> RunSummary:
     """Evaluate one assistant version. config is a version, its label, or None for the one that is live.
 
     codes replaces split with a chosen list, which checks something and never decides a release. max_cost is in dollars
-    and covers the assistant and the judge. Raises TestSplitRefused for test queries without release_decision.
+    and covers the assistant and the judge. Without calibration_sample no answers are drawn for people to score, for a run that
+    nobody will score. Raises TestSplitRefused for test queries without release_decision.
     """
     config = config if isinstance(config, AssistantConfig) else get_config(config)
     if repetitions < 1 or concurrency < 1:
@@ -292,6 +296,8 @@ def run_eval(
             record(db, "eval_run_started", run_id, "started", _open_calls(concurrency), who)
             if reason:
                 record(db, "test_split_used", run_id, "release_decision", reason, who)
+            if not calibration_sample:
+                record(db, NO_SAMPLE, run_id, "no sample", "nobody will score this run", who)
         announce(str(cost))
         return _work(run_id, config, Decimal(str(max_cost)), concurrency, cost, announce)
 
@@ -401,7 +407,7 @@ def _answer_all(
     todo = [(q, n) for n in range(1, run.row["repetitions"] + 1) for q in queries if (q.code, n) not in done]
     if config.search["mode"] != "keyword":
         embed_question("load the model before any clock starts", config.embedding_model)
-    return _run_all(job, todo, concurrency, announce, run.planned - len(todo), run.planned)
+    return _run_all(job, todo, concurrency, announce, run.planned - len(todo), run.planned, not run.is_partial)
 
 
 def _incomplete(item: Item, with_judge: bool) -> bool:
@@ -467,6 +473,7 @@ def _run_all(
     announce: Callable[[str], None],
     before: int,
     planned: int,
+    whole_split: bool,
 ) -> str | None:
     """Returns why the run stopped early, or None."""
     ceiling, reason, waiting, in_a_row = job.ceiling, None, list(reversed(todo)), 0
@@ -490,7 +497,10 @@ def _run_all(
                     code, error = future.result()
                     ceiling.settle(held)
                     before += 1
-                    announce(f"{before}/{planned} {code} {f'error: {error}' if error else 'done'}, ${ceiling.spent:.4f} so far")
+                    # A fault of the model is a failed answer, and people may still have to score it without knowing that.
+                    what = "done" if error is None or error in MODEL_FAULTS else f"error: {error}"
+                    tell = not whole_split or (before % TELL_COST == 0 and planned - before >= TELL_COST)
+                    announce(f"{before}/{planned} {code} {what}{f', ${ceiling.spent:.4f} so far' if tell else ''}")
                     kind = (error or "").removeprefix("judge ")
                     in_a_row = in_a_row + 1 if kind in TRY_AGAIN else 0
                     if error == CEILING:

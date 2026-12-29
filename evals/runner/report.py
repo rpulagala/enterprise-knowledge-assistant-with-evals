@@ -14,7 +14,7 @@ from engine.settings import ROOT
 from evals.judges import scorer_name
 from evals.runner.causes import failures
 from evals.runner.gate import evaluate, show
-from evals.runner.held import Held, held, hide_names, rest_of
+from evals.runner.held import Held, hide_names, shown
 from evals.runner.review import judge_agreement
 from evals.runner.run import spend
 from evals.runner.scoring import scorecard
@@ -22,7 +22,6 @@ from evals.runner.store import CHECKER, history, load_run
 from evals.runner.targets import TARGETS
 
 FOLDER = ROOT / "evals/reports"
-_FROM_VERDICTS = ("measures", "leaks", "rouge_l", "first_token_p95", "human_decided", "right_outcome", "right_meaning")
 WAITS = "not told until the calibration sample is settled"
 LEFT_OUT = "BERTScore was left out, because it needs a library that this project does not install"
 
@@ -56,7 +55,10 @@ def labels(run, agreement, decision) -> list[str]:
 def _held_labels(back: Held) -> list[str]:
     found = []
     if back.sample_not_drawn:
-        found.append("Failures of single queries are left out, because any answer can still be drawn into the blind sample.")
+        found.append(
+            "Failures of single queries, and every score that the judge or a check had a part in, are left out, because any "
+            "answer can still be drawn into the blind sample."
+        )
     elif back.waiting:
         found.append(
             "Failures of single queries are left out, because people still have to score a blind sample. No score here counts "
@@ -82,16 +84,13 @@ def build(run_id: int, show_unsettled: bool = False) -> dict:
     """Everything the report holds, ready for JSON. show_unsettled gives what reviewers of this run must not see."""
     run = load_run(run_id)
     row, agreement, card, decision = run.row, judge_agreement(run), scorecard(run), evaluate(run)
-    back, failed = held(run, decision), failures(run)
+    seen, failed = shown(run, decision, card), failures(run)
+    back = seen.held
     if show_unsettled:
         extra = ["NOT FOR REVIEWERS: it shows verdicts on answers that people still have to score."] if back.names else []
         kept, codes, note = failed, set(), None
     else:
-        if back.waiting:
-            part, decision = rest_of(run, decision, back.waiting)
-            seen = scorecard(part)
-            # How many answers there are, and who gave them, says nothing about a verdict.
-            card = card.model_copy(update={name: getattr(seen, name) for name in _FROM_VERDICTS})
+        card, decision = seen.card, seen.decision
         if back.everything:
             card = card.model_copy(update={"groups": []})
         kept = [] if back.everything else [f for f in failed if (f.diagnosis.query, f.diagnosis.repetition) not in back.names]
@@ -172,7 +171,7 @@ def build(run_id: int, show_unsettled: bool = False) -> dict:
     }
     named = ("labels", "gate", "scorecard", "not_scored", "events")
     data |= {key: _without_names(data[key], codes) for key in named}
-    if note and back.waiting:  # it counts every answer, so beside the scores here it would say how the others did
+    if note and back.everything:  # it counts every answer, so beside the scores here it would say how the others did
         data["run"] |= {"decision": WAITS if row["decision"] else None}
         data["events"] = [e | {"outcome": WAITS, "reason": None} if e["action"] == "gate_decided" else e for e in data["events"]]
     data["run"]["cleared_because"] = _without_names(data["run"]["cleared_because"], codes)
@@ -191,6 +190,14 @@ def _margin(m: dict, unit: str) -> str:
     if m["margin_note"]:
         return m["margin_note"]
     return "-" if m["observed"] is None else f"{show(m['low'], unit)} to {show(m['high'], unit)}"
+
+
+def _faults(data: dict) -> str:
+    back = data["held_back"] or {}
+    if back.get("sample_not_drawn"):
+        return "how many is not told yet"
+    found = ", ".join(f"{n} {kind}" for kind, n in data["scorecard"]["model_faults"].items()) or "none"
+    return f"{found}, without those in the blind sample" if back.get("waiting") else found
 
 
 def markdown(data: dict) -> str:
@@ -220,7 +227,9 @@ def markdown(data: dict) -> str:
     )
     lines += [
         f"Business impact: {card['business_impact']}.",
-        f"Accuracy needs both the right outcome ({show(card['right_outcome'], 'share')} of answers) and no contradiction "
+        "Accuracy needs both the right outcome and no contradiction."
+        if card["right_outcome"] is None
+        else f"Accuracy needs both the right outcome ({show(card['right_outcome'], 'share')} of answers) and no contradiction "
         f"({show(card['right_meaning'], 'share')} of judged answers). The two parts are shown for information.",
         f"Time to first token, 95th percentile: {show(card['first_token_p95'], 'seconds')}.",
         "",
@@ -230,8 +239,7 @@ def markdown(data: dict) -> str:
         "## Coverage",
         "",
         f"{card['scored']} of {card['planned']} planned answers were scored. {card['errors']} service errors are left out of "
-        f"every score above. Replies that the model spoiled itself count as failed answers: "
-        f"{', '.join(f'{n} {kind}' for kind, n in card['model_faults'].items()) or 'none'}.",
+        f"every score above. Replies that the model spoiled itself count as failed answers: {_faults(data)}.",
         "",
     ]
     if data["not_scored"]:
@@ -246,22 +254,26 @@ def markdown(data: dict) -> str:
         "",
     ]
     names = list(TARGETS)
-    lines += [] if not card["groups"] else _table(
-        ["Group", "Answers", *names],
-        [
+    lines += (
+        []
+        if not card["groups"]
+        else _table(
+            ["Group", "Answers", *names],
             [
-                f"{g['kind']}: {g['name']}",
-                g["answers"],
-                *(
-                    "-"
-                    if g["measures"][d]["observed"] is None
-                    else f"{show(g['measures'][d]['observed'], TARGETS[d].unit)} "
-                    f"({_margin(g['measures'][d], TARGETS[d].unit)}, n={g['measures'][d]['queries']})"
-                    for d in names
-                ),
-            ]
-            for g in card["groups"]
-        ],
+                [
+                    f"{g['kind']}: {g['name']}",
+                    g["answers"],
+                    *(
+                        "-"
+                        if g["measures"][d]["observed"] is None
+                        else f"{show(g['measures'][d]['observed'], TARGETS[d].unit)} "
+                        f"({_margin(g['measures'][d], TARGETS[d].unit)}, n={g['measures'][d]['queries']})"
+                        for d in names
+                    ),
+                ]
+                for g in card["groups"]
+            ],
+        )
     )
 
     lines += ["## Failures", ""]

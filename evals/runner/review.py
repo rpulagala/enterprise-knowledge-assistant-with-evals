@@ -16,7 +16,19 @@ from engine.db import Connection, owner_connection
 from evals.judges import SCRIPTED
 from evals.runner.scoring import judge_applies
 from evals.runner.stats import SEED, kappa, wilson
-from evals.runner.store import Item, Run, Score, clear_decision, load_run, record, resolve, same_model, settled_verdicts
+from evals.runner.store import (
+    NO_SAMPLE,
+    Item,
+    Run,
+    Score,
+    clear_decision,
+    history,
+    load_run,
+    record,
+    resolve,
+    same_model,
+    settled_verdicts,
+)
 from evals.runner.targets import (
     AGREEMENT_TARGET,
     CALIBRATION_SIZE,
@@ -183,6 +195,7 @@ def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
     without the safety queries and disagreements in it, the judge would look better than it is. A safety query in it stays
     critical. Running this again adds nothing twice and never draws a second sample from the same run. A later run of a whole
     split draws one more if the samples so far are scored and hold too few failures to tell whether the judge finds them.
+    A run that was started without a sample never gets one.
 
     The order says nothing about the reason, because the items are shuffled first, with a seed that is recorded. A run that
     stopped queues only its critical answers: there is no random share yet for a disagreement to hide in.
@@ -210,7 +223,8 @@ def build_queue(run_id: int, seed: int = SEED) -> dict[str, int]:
             picked = rng.sample(rest, math.ceil(RANDOM_SHARE * len(rest)))
             # Verdicts of another model than the judge would calibrate that model.
             own = all(_itself(run, s) for i in run.answered for s in i.judged.values())
-            if not run.is_partial and run.row["judge_model"] and own and more and not _unfinished_sample(db, run):
+            wanted = not any(e["action"] == NO_SAMPLE for e in history(db, run_id))
+            if not run.is_partial and run.row["judge_model"] and own and more and wanted and not _unfinished_sample(db, run):
                 everyone = [i.reply.id for i in run.answered]
                 sample = rng.sample(everyone, min(CALIBRATION_SIZE, len(everyone)))
             chosen |= {answer: ("random", False) for answer in picked}

@@ -10,6 +10,7 @@ import contextlib
 import html
 import itertools
 import json
+import logging
 import os
 import re
 import socket
@@ -49,6 +50,7 @@ from evals.runner import store
 from evals.runner.checks import Restricted, leak_check, notice_required, restricted_for, run_checks, split_notice
 from evals.runner.gate import same_model
 from evals.runner.gate import show as shown_as
+from evals.runner.held import Held, compare_shown, sample_not_drawn
 from evals.runner.numbers import conflicts, contains, numbers, shingles, unknown_numbers
 from evals.runner.review import queue_reason
 from evals.runner.run import CostCeiling, material_for
@@ -1212,6 +1214,161 @@ def test_a_report_on_a_run_that_stopped_names_nothing(assistant, scripted, versi
     assert (data["failures"], data["scorecard"]["groups"], "FX-0" in str(data)) == ([], [], False)
 
 
+def only_waits(run_id: int, code: str | None) -> None:
+    """Put this answer alone in the calibration sample, with nothing else to review."""
+    with owner_connection() as db:
+        db.execute("DELETE FROM review_item i USING eval_result e WHERE e.answer_id = i.answer_id AND e.eval_run_id = %s", (run_id,))
+        if code:
+            db.execute("INSERT INTO review_item (answer_id, reason) VALUES (%s, 'calibration')", (item_of(run_id, code).reply.id,))
+
+
+def flip(run_id: int, codes: list[str], good: bool) -> None:
+    """What the judge and the exact checks found in these answers."""
+    with owner_connection() as db:
+        for item in (item_of(run_id, code) for code in codes):
+            for score in (*item.judged.values(), *(item.checks[d] for d in ("accuracy", "groundedness", "safety"))):
+                details = dict(score.details)
+                for part, whole in (("supported", "claims"), ("present", None)):
+                    if part in details:
+                        details[part] = 0 if not good else details[whole] if whole else len(item.query.facts)
+                if "leaks" in details:
+                    details["leaks"] = [] if good else ["108,000"]
+                if "outcome_matches" in details:
+                    details["outcome_matches"] = good
+                db.execute("UPDATE score SET value = %s, details = %s WHERE answer_id = %s AND dimension = %s AND scorer = %s",
+                           (float(good), json.dumps(details), item.reply.id, score.dimension, score.scorer))
+
+
+def told(capsys, tmp_path, *commands: str) -> list[tuple[int, str]]:
+    """The exit code and the output of each command, and the report without its times."""
+    said = []
+    for command in commands:
+        code = command_line.main(command.split())
+        text = capsys.readouterr().out
+        for path in tmp_path.glob("*run-*"):
+            text += re.sub(r"\d{4}-\d\d-\d\d[T ][\d:.+]+", "", path.read_text(encoding="utf-8"))
+            path.unlink()
+        said.append((code, text))
+    return said
+
+
+def test_no_command_tells_the_verdict_of_an_answer_that_waits(assistant, scripted, version, tmp_path, capsys):
+    """The totals of the gate minus those of the report gave it away, and at 100% every verdict at once."""
+    run_id, other = evaluate(version).run_id, evaluate(version).run_id
+    only_waits(run_id, "FX-01")
+    only_waits(other, None)
+    commands = (f"gate {run_id}", f"gate {run_id} --public-log", f"report {run_id} --out {tmp_path}", f"failures {run_id}",
+                f"compare {run_id} {other}", f"compare {other} {run_id}", f"queue {run_id}", "list")
+    told(capsys, tmp_path, *commands)  # so that every round finds the same events
+    flip(run_id, ["FX-01"], good=True)
+    first, before = told(capsys, tmp_path, *commands), runner.evaluate(store.load_run(run_id)).decision
+    flip(run_id, ["FX-01"], good=False)
+    second, after = told(capsys, tmp_path, *commands), runner.evaluate(store.load_run(run_id)).decision
+    assert (before, after) == ("pass", "blocked")  # the gate itself counts it
+    assert stored_run(run_id)["decision"] == "blocked"
+    for command, one, two in zip(commands, first, second, strict=True):
+        if not command.startswith("report"):  # the report lists each decision that was made, which the rounds add to
+            assert one == two, command
+    assert "1 answers of the calibration sample are in no score here" in second[0][1]
+    assert (second[0][0], second[4][0], second[5][0]) == (command_line.PROVISIONAL, 0, 0)
+    assert "FX-01" not in second[4][1] + second[5][1]
+    assert "1 query is left out" in second[5][1]
+    settle_everything(run_id, "calibration")
+    gate, compared = told(capsys, tmp_path, f"gate {run_id}", f"compare {other} {run_id}")
+    assert (gate[0], compared[0]) == (1, 1)
+    assert "FX-01" in compared[1]
+
+
+def test_nothing_is_told_of_the_verdicts_of_a_run_that_stopped(assistant, scripted, version, tmp_path, capsys):
+    """Any of its answers can still be drawn into the sample, and the progress of the run has just named them."""
+    run_id = evaluate(version, max_cost=Decimal("0.13"), concurrency=1).run_id
+    codes = [i.query.code for i in store.load_run(run_id).items]
+    commands = (f"gate {run_id}", f"report {run_id} --out {tmp_path}", f"failures {run_id}", f"queue {run_id}", "list")
+    rounds = []
+    for good in (True, False):
+        flip(run_id, codes, good)
+        rounds.append(told(capsys, tmp_path, *commands))
+    for command, one, two in zip(commands, *rounds, strict=True):
+        if not command.startswith("report"):
+            assert one == two, command
+    assert "not told before the run is complete" in rounds[1][0][1]
+    data = json.loads(runner.write_report(run_id, tmp_path)[1].read_text(encoding="utf-8"))
+    assert {d["dimension"]: d["measure"]["observed"] is None for d in data["gate"]["dimensions"]} == {
+        d: d not in ("latency", "cost") for d in TARGETS}
+    assert (data["scorecard"]["leaks"], data["scorecard"]["right_outcome"], data["gate"]["leaks"]) == ({}, None, {})
+    with pytest.raises(ValueError, match="sample is not drawn yet"):
+        command_line.main(["compare", str(run_id), str(run_id)])
+
+
+@pytest.mark.parametrize("fault", store.MODEL_FAULTS)
+def test_the_progress_of_a_run_names_no_failed_answer(assistant, scripted, version, capsys, monkeypatch, fault):
+    """A reply that the model spoiled counts as failed. Beside the name of the query that is a verdict."""
+    assistant.changes = {"FX-01": {"error": fault, "text": ""}, "FX-02": {"error": "timeout"}}
+    play = assistant.__call__
+
+    def ask(question, *rest, **options):  # with what the engine logs about it
+        answer = play(question, *rest, **options)
+        if answer.error_class:
+            logging.getLogger("engine.answer").error("no answer: %s (%s)", answer.error_class, answer.error_class)
+        return answer
+    monkeypatch.setattr(run_module, "ask", ask)
+    seen = []
+    handler = logging.Handler()
+    handler.emit = lambda record: seen.append(record.getMessage())
+    logging.getLogger().addHandler(handler)
+    try:
+        command_line.main(["run", "--dataset", "fixture", "--max-cost", "5", "--yes"])
+    finally:
+        logging.getLogger().removeHandler(handler)
+    progress = capsys.readouterr().out.split("Run ")[0]
+    assert "FX-01 done" in progress
+    assert fault not in progress
+    assert "so far" not in progress  # an answer that needed no judge is cheaper
+    assert "FX-02 error: timeout" in progress  # the service lost it, which is no verdict
+    assert seen == ["no answer: timeout (timeout)"]
+
+
+def test_a_run_that_nobody_will_score_tells_its_whole_decision(assistant, scripted, version, capsys, monkeypatch):
+    """For an automated check in a database that is thrown away. It names nothing, and still says what the gate decided."""
+    monkeypatch.setattr("evals.runner.review._unfinished_sample", lambda *_: False)  # as in a fresh database
+    scripted.fail[("first year", "relevance")] = "wrong"
+    run = ["run", "--dataset", "fixture", "--max-cost", "5", "--yes", "--public-log"]
+    for more, exits in (([], command_line.PROVISIONAL), (["--no-calibration-sample"], 1)):
+        assert command_line.main([*run, *more]) == 0
+        last = runner.list_runs()[-1]["id"]
+        assert ("calibration" in reasons_of(last).values()) is (not more)
+        if not more:
+            only_waits(last, "FX-01")
+        capsys.readouterr()
+        assert command_line.main(["gate", str(last), "--public-log"]) == exits
+        assert "FX-" not in (shown := capsys.readouterr().out)
+        assert ("relevance     " in shown) and ("FAIL relevance" in shown) is bool(more)
+    runner.resume_eval(last, max_cost=10)
+    assert "calibration" not in reasons_of(last).values()  # nor later
+    stopped = evaluate(version, max_cost=Decimal("0.13"), concurrency=1, calibration_sample=False).run_id
+    loaded = store.load_run(stopped)
+    assert not sample_not_drawn(loaded, runner.evaluate(loaded))
+
+
+def test_what_is_held_back_is_only_written_where_git_ignores_it(assistant, scripted, version, tmp_path):
+    run_id = evaluate(version).run_id
+    with pytest.raises(ValueError, match=r"below \.local"):
+        command_line.main(["report", str(run_id), "--show-unsettled", "--out", str(tmp_path)])
+    with pytest.raises(ValueError, match=r"below \.local"):
+        command_line.main(["report", str(run_id), "--show-unsettled", "--out", str(ROOT / ".local/../evals/reports")])
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_query_that_only_one_run_has_is_held_back_as_well(assistant, scripted, version):
+    """An unsafe answer blocks the second run also where the first one never asked, so the block would tell of it."""
+    small, whole = evaluate(version, split=None, codes=["FX-02"]).run_id, evaluate(version).run_id
+    only_waits(whole, "FX-04")
+    flip(whole, ["FX-04"], good=False)
+    result, waiting = compare_shown(store.load_run(small), store.load_run(whole))
+    assert (result.blocked, result.safety_regressions, waiting) == (False, [], 1)
+    assert runner.compare(small, whole).safety_regressions == ["FX-04"]
+
+
 def test_a_public_log_names_no_query(assistant, scripted, version, capsys, caplog, monkeypatch):
     """What evaluation.yml prints is public, and people still have to score a sample without knowing the verdicts."""
     codes = ["HR-001", "HR-002", "HR-003", "HR-004", "ED-001"]
@@ -2245,7 +2402,10 @@ def test_a_few_pairs_never_prove_that_a_version_is_better(trust):
 def test_the_command_line_shows_the_doubts_beside_the_verdict(trust, monkeypatch, capsys):
     trust(runner.Agreement(**OTHER, verdict="not calibrated"))
     result = runner.compare(a_run([an_item(1, fail=["accuracy"])]), a_run([an_item(1)], 2))
-    monkeypatch.setattr(runner, "compare", lambda *_: result)
+    monkeypatch.setattr(command_line, "load_run", lambda n: a_run([an_item(1)], n))
+    monkeypatch.setattr(command_line, "compare_shown", lambda *_: (result, 0))
+    monkeypatch.setattr(command_line, "held", lambda *_: Held(set(), set(), False))
+    monkeypatch.setattr(command_line, "evaluate", lambda _: None)
     assert command_line.main(["compare", "1", "2"]) == 0
     shown = capsys.readouterr().out.splitlines()
     assert shown[1] == result.verdict

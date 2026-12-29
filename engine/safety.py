@@ -15,11 +15,14 @@ NOT CHECKED BY A NATIVE SPEAKER: every Spanish, Hindi and Telugu phrase in this 
 """
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 
 from engine.privacy import ordinary_words
 from engine.types import Urgency
+
+log = logging.getLogger(__name__)
 
 # By country of the employee: what to do, and whose line it is.
 CRISIS_LINES = {
@@ -352,5 +355,9 @@ def notice_without_answer(question: str, country: str | None = None) -> str:
 
     Give the country only if the person is signed in. Without it, the text has the crisis line of each country.
     """
-    urgent = check(question)
+    try:
+        urgent = check(question)
+    except Exception as error:  # this is the last line of defence, so it never fails itself
+        log.error("the words of a question could not be checked for danger: %s", type(error).__name__)
+        urgent = None
     return f"{notice(urgent, country)}\n\n{REPLY[urgent]}" if urgent else standing(country)

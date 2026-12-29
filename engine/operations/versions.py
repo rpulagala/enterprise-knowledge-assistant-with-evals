@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import datetime
 from typing import Literal
 
@@ -19,8 +18,7 @@ from engine.text import clean
 from engine.types import Employee, NotFound
 from evals import runner
 from evals.runner.checks import safety_relevant
-from evals.runner.held import without
-from evals.runner.store import Run
+from evals.runner.held import compare_shown, left_out, without_queries
 from evals.runner.targets import TARGETS
 
 
@@ -158,14 +156,8 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
     A query whose answer waits in the calibration sample of either run is not compared at all. A comparison of a few queries
     would otherwise say what the judge decided on it. Raises ValueError if they cannot be compared fairly, and says why.
     """
-    a, b = _comparable(run_a), _comparable(run_b)
-    waiting = {code for run in (a, b) for code, _ in runs.unsettled_calibration(run.id)}
-    waiting &= {i.query.code for i in a.items} & {i.query.code for i in b.items}
-    if waiting:
-        a, b = _without(a, waiting), _without(b, waiting)
-        if not {i.query.code for i in a.scored} & {i.query.code for i in b.scored}:
-            raise ValueError("every query that both runs answered still waits for people in the calibration sample")
-    found, blind = runner.compare(a, b), _hidden_codes(viewer, run_a, run_b)
+    b = runs.load(run_b).run
+    (found, waiting), blind = compare_shown(runs.load(run_a).run, b), _hidden_codes(viewer, run_a, run_b)
     seen, hidden = found.model_dump(), {}
     for name, change in seen["changes"].items():
         flipped = len(change["improved"]) + len(change["worsened"])
@@ -176,12 +168,7 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
     seen["verdict"] = hide_codes(found.verdict, blind)
     seen["warnings"] = [hide_codes(warning, blind) for warning in found.warnings]
     if waiting:
-        one = len(waiting) == 1
-        seen["warnings"].insert(
-            0,
-            f"{len(waiting)} {'query is' if one else 'queries are'} left out until people have settled {'it' if one else 'them'} "
-            f"in the calibration sample, so nothing is said here about {'its' if one else 'their'} safety",
-        )
+        seen["warnings"].insert(0, left_out(waiting))
     codes = {code for change in seen["changes"].values() for code in (*change["improved"], *change["worsened"])}
     return Compared(
         **seen,
@@ -191,23 +178,8 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
         hidden=hidden,
         hidden_regressions=len(found.safety_regressions) - len(seen["safety_regressions"]),
         hidden_unknown=len(found.safety_unknown) - len(seen["safety_unknown"]),
-        waiting=len(waiting),
+        waiting=waiting,
     )
-
-
-def _comparable(run_id: int) -> Run:
-    loaded = runs.load(run_id)
-    if runs.sample_not_drawn(loaded):
-        raise ValueError(
-            f"run {run_id} has not finished, so its calibration sample is not drawn yet. Any of its answers can still be in it, "
-            "and nobody may learn before that what the judge decided"
-        )
-    return loaded.run
-
-
-def _without(run: Run, codes: set[str]) -> Run:
-    held = {(i.query.code, i.repetition) for i in run.items if i.query.code in codes}
-    return replace(without(run, held), queries=run.queries - len(codes))
 
 
 def _hidden_codes(viewer: Employee, *run_ids: int) -> set[str]:
@@ -257,7 +229,7 @@ def _refuse_unsafe(row: dict, person: Employee) -> None:
         try:
             before, after = runs.load(parent["run_id"]).run, loaded.run
             held = {code for run in (before, after) for code, _ in runs.unsettled_calibration(run.id)}  # none is about safety
-            change = runner.compare(_without(before, held), _without(after, held))
+            change = runner.compare(without_queries(before, held), without_queries(after, held))
         except ValueError as error:
             raise Conflict(f"it cannot be compared with {row['parent']}: {error}") from None
         if change.blocked:

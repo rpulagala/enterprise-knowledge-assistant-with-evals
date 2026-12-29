@@ -1784,3 +1784,25 @@ def test_live_judge_and_fallback(monkeypatch, name, gateway):
     report(name, result.provider_served, result.cost_usd, result.started_at, result.first_token_at, result.completed_at)
     assert (result.data["outcome"], result.gateway) == ("clarify", gateway)
     assert result.cost_usd > 0
+
+
+@pytest.mark.parametrize("where", ["api.main.ask", "engine.safety.check", "api.main._error", "api.main._question_in"])
+def test_no_crash_of_the_api_leaves_an_urgent_question_without_the_numbers(client, monkeypatch, where):
+    """Also a crash in what makes the reply to an error, once."""
+    import api.main
+    quiet = TestClient(client.app, raise_server_exceptions=False)
+    me = {"Authorization": f"Bearer {client.app.state.authenticator.issue('test-us')}"}
+    working = api.main._error
+    left = [1]
+
+    def crash(*arguments, **options):
+        if left.pop() if left else where != "api.main._error":
+            raise LookupError("a secret in it")
+        return working(*arguments, **options)
+    monkeypatch.setattr(where, crash)
+    # Not a question that can be stored: every reply here is an error, unless only the words could not be checked.
+    body = {"question": "There is a fire in the warehouse", **({"more": 1} if where == "api.main._error" else {})}
+    asked, noticed = quiet.post("/ask", json=body, headers=me), quiet.post("/safety-notice", json=body)
+    assert "911" in asked.text
+    assert "911" in noticed.text
+    assert "secret" not in asked.text + noticed.text

@@ -75,6 +75,7 @@ The next question uses it.
 
 One setting: `ASSISTANT_THREADS`, in front of the command or in `.env`.
 It is how many requests one process works on at once, 200 if it is left out and 500 at most.
+With any other value neither server starts, and its log says `does not start` with the reason.
 An answer keeps its thread while the model writes, two to three seconds.
 
 The database connections follow from it, one for eight threads and never more than 45 in one process.
@@ -114,4 +115,16 @@ The web app logs no addresses either, see `logging` in `web/next.config.ts`.
 
 The log of a GitHub Action is public.
 `evaluation.yml` therefore runs with `--public-log`, which names no query and no outcome of a single one.
-People still score a sample without knowing the verdicts, so never print a report, a list of failures or a comparison there.
+Never print a report, a list of failures or a comparison there.
+
+## What the evaluation commands hold back
+
+People score a sample of a run without knowing the verdicts, so no command tells them.
+While that sample waits, the scores of `gate`, `report` and `compare` leave it out and say how many answers it has.
+`gate` still decides on every answer and stores that, and tells it once the sample is settled.
+Until then its text and its exit code come from the other answers: 3 if they pass, 1 if not, and never 0.
+A run that stopped tells only its progress, speed and cost, because its sample is drawn when it is complete.
+
+Nobody scores a run in a database that is thrown away, such as the one of `evaluation.yml`.
+Start such a run with `run --no-calibration-sample`: no sample is drawn, and `gate` tells what it decided on every answer.
+Never use that flag for a run that people will score.

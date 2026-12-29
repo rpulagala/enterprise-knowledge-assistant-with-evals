@@ -3,7 +3,8 @@
 Start it as ops/server.py says, so that the off switch works and the log holds nothing that a person typed.
 
 Every error from /ask also carries `safety_notice`. A person in danger must see the phone numbers even when they are not
-signed in, the message is too long or the database is down. It is fixed text and never policy content.
+signed in, the message is too long, the database is down or something fails that nobody thought of. It is fixed text and never
+policy content.
 
 POST /safety-notice shows that text before /ask has answered. It needs neither a sign-in nor the database.
 The console routes are in api/evaluation.py and api/operations.py.
@@ -147,7 +148,12 @@ def _error(request: Request, detail: object, status: int, headers: dict[str, str
 async def _watch(app: FastAPI) -> AsyncIterator[None]:
     """Set the number of worker threads, and look for alerts every five minutes, so that one opens although nobody has the
     screen open."""
-    anyio.to_thread.current_default_thread_limiter().total_tokens = worker_threads()
+    try:
+        threads = worker_threads()
+    except ValueError as error:  # in our own words, because the log leaves out the message of an exception
+        log.critical("The API does not start: %s", error)
+        raise
+    anyio.to_thread.current_default_thread_limiter().total_tokens = threads
 
     async def loop() -> None:
         while True:
@@ -220,7 +226,11 @@ def create_app() -> FastAPI:
         except ValueError:
             body = NoticeBody(question=_question_in(raw))
         country = body.country if body.country in safety.CRISIS_LINES else None
-        urgent = safety.check(body.question)
+        try:
+            urgent = safety.check(body.question)
+        except Exception as error:
+            log.error("the words of a question could not be checked for danger: %s", type(error).__name__)
+            urgent = None  # the reply still has the standing text with the numbers
         return SafetyNotice(urgent=urgent, notice=urgent and safety.notice(urgent, country), standing=safety.standing(country))
 
     @app.get("/me")
@@ -278,6 +288,13 @@ def create_app() -> FastAPI:
     @app.exception_handler(PoolTimeout)
     def database_down(request: Request, error: Exception) -> JSONResponse:
         log.error("database unavailable: %s", type(error).__name__)
+        return _error(request, "the service is not available, try again soon", 503)
+
+    @app.exception_handler(Exception)
+    async def anything_else(request: Request, error: Exception) -> JSONResponse:
+        """Also for a failure in one of the handlers above. The server logs its type, see ops/logs.py."""
+        if request.url.path.rstrip("/") == "/ask" and not getattr(request.state, "safety_notice", None):
+            request.state.safety_notice = safety.standing()
         return _error(request, "the service is not available, try again soon", 503)
 
     app.include_router(evaluation.router)

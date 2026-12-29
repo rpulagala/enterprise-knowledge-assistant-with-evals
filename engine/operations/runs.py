@@ -345,7 +345,10 @@ def _row(r: dict, cleared: dict[int, str]) -> RunRow:
     fake = [text for flag, text in reasons.items() if r[flag]]
     state = "complete" if r["completed_at"] else "running" if r["working"] else "stopped" if r["stop_reason"] else "interrupted"
     decided = r["decision"] is not None
-    if waits := decided and r["sample_waits"]:
+    # Of a run that stopped, any answer can still be drawn into the sample. There are few of those with a decision.
+    if waits := decided and (
+        r["sample_waits"] or (not r["completed_at"] and bool(r["split"]) and sample_not_drawn(load(r["id"])))
+    ):
         r = r | {"decision": None, "provisional": False}
     return RunRow(
         **r,
@@ -445,17 +448,17 @@ def sample_not_drawn(loaded: Loaded) -> bool:
 
 
 def shown(run_id: int) -> tuple[Loaded, Loaded, int]:
-    """The whole run, then the same without the answers that wait in the calibration sample, and how many those are.
+    """The whole run, then the same without the answers that wait in the calibration sample, and how many those are. While that
+    sample can still be drawn, the second one has no score that a verdict had a part in.
 
     Every score that a person sees comes from the second one, and so do the headline and the reasons of the gate. A headline
     on all answers beside scores on some of them would say how the others did. gate() in evals.runner still counts every one.
     """
-    loaded, waiting = load(run_id), unsettled_calibration(run_id)
-    if not waiting:
-        return loaded, loaded, 0
-    part, decision = held.rest_of(loaded.run, loaded.decision, waiting)
+    loaded = load(run_id)
+    seen = held.shown(loaded.run, loaded.decision, loaded.card)
+    waiting = seen.held.waiting
     keep = [f for f in loaded.failures if (f.diagnosis.query, f.diagnosis.repetition) not in waiting]
-    return loaded, Loaded(part, runner.scorecard(part), decision, keep), len(waiting)
+    return loaded, Loaded(seen.run, seen.card, seen.decision, [] if seen.held.sample_not_drawn else keep), len(waiting)
 
 
 def _groups(whole: Loaded, part: Loaded, undrawn: bool) -> list[GroupScore]:
@@ -498,7 +501,7 @@ def card(run_id: int, viewer: Employee) -> Card:
         judge_verdict=decision.judge_verdict,
         not_enough_failures=decision.not_enough_failures,
         needs_deciding=stored.needs_deciding
-        if waiting
+        if waiting or undrawn
         else stored.judged
         and (stored.decision != decision.decision or (stored.decision == "pass" and stored.provisional != decision.provisional)),
         release_ready=decision.release_ready,

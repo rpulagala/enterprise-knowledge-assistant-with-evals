@@ -4,8 +4,9 @@ python -m evals.runner estimate [--config L] [--split dev | --codes HR-003,ED-00
 python -m evals.runner run --max-cost DOLLARS [the same options] [--concurrency N] [--no-judge] [--yes]
 python -m evals.runner run --split test --release-decision "REASON" --max-cost DOLLARS
 python -m evals.runner resume RUN --max-cost DOLLARS
-python -m evals.runner gate RUN              decide and store the decision. Exit code 0: every gate passes. 1: blocked, or no
-                                             decision. 3: a pass that is provisional or no result, which releases nothing
+python -m evals.runner gate RUN              decide on every answer and store the decision. Exit code 0: every gate passes. 1:
+                                             blocked, or no decision. 3: a pass that is provisional or no result, which
+                                             releases nothing
 python -m evals.runner compare RUN_A RUN_B   exit with 1 if B is blocked or cannot be compared
 python -m evals.runner report RUN [--out FOLDER] [--show-unsettled]
 python -m evals.runner failures RUN [--dimension D] [--cause C] [--show-unsettled]
@@ -13,8 +14,13 @@ python -m evals.runner queue RUN             what people have to review, and how
 python -m evals.runner recheck RUN           apply the current exact checks again, without any model
 python -m evals.runner list
 
-report and failures leave out what people still have to score without knowing the verdicts. --show-unsettled shows it, for
-somebody who will not score this run, and then the report goes to .local/private-reports, which is never committed.
+No command tells what people still have to score without knowing the verdicts. Scores leave those answers out and say how many
+they are, and names are left out. While the calibration sample waits, gate prints what the other answers give, and its exit code
+says the same: at best 3. The stored decision counts every answer and is told once the sample is settled.
+run --no-calibration-sample is for a run that nobody will score, such as an automated check in a database that is thrown away. It
+draws no sample, so gate prints and returns the decision on every answer. Without people that is at best provisional as well.
+report and failures take --show-unsettled, for somebody who will not score this run. The report then goes to
+.local/private-reports, or to another folder below .local, which is never committed.
 run, resume and gate take --public-log, for a log that anybody can read: no query is named, and no outcome of a single one.
 """
 
@@ -31,9 +37,10 @@ from engine.settings import ROOT
 from engine.standin import enable_if_requested
 from evals import runner
 from evals.runner.gate import evaluate, show
-from evals.runner.held import held, hide_names
+from evals.runner.held import Held, compare_shown, held, hide_names, left_out, sample_not_drawn, shown, unsettled
 from evals.runner.report import FOLDER
 from evals.runner.run import PROGRESS
+from evals.runner.store import MODEL_FAULTS, load_run
 from evals.runner.targets import FIXES, TARGETS
 
 PROVISIONAL = 3  # not 2, which argparse uses for a wrong command
@@ -53,11 +60,16 @@ class _PublicLog(logging.Handler):
 def _say_in_public(text: str) -> None:
     """Every 25th answer, without its name and without what became of it: the order of the queries is known."""
     if found := PROGRESS.fullmatch(text):
-        done, all_, spent = int(found[1]), int(found[2]), found[3]
+        done, all_, spent = int(found[1]), int(found[2]), found[3] or ""
         if done % SHOW_EVERY and done != all_:
             return
-        text = f"{done}/{all_} done, {spent}"
+        text = f"{done}/{all_} done{spent}"
     print(hide_names(text), flush=True)
+
+
+def _names_no_fault(record: logging.LogRecord) -> bool:
+    """The engine logs that a model spoiled its reply. Beside the progress of a run that would name a failed answer."""
+    return not (isinstance(record.args, tuple) and record.args and record.args[0] in MODEL_FAULTS)
 
 
 def _say(text: str) -> None:
@@ -98,6 +110,9 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--max-cost", type=_dollars, required=True, help="dollars for assistant and judge together")
             command.add_argument("--concurrency", type=int, default=4)
             command.add_argument("--public-log", action="store_true", help=PUBLIC)
+            command.add_argument(
+                "--no-calibration-sample", action="store_true", help="nobody will score this run, so nothing has to be held back"
+            )
     resume = commands.add_parser("resume")
     resume.add_argument("run", type=int)
     resume.add_argument("--max-cost", type=_dollars, required=True, help="dollars for the whole run, with what it has spent")
@@ -111,7 +126,9 @@ def _parser() -> argparse.ArgumentParser:
         if name in ("report", "failures"):
             command.add_argument("--show-unsettled", action="store_true", help="also what still waits for people. Not for them")
         if name == "report":
-            command.add_argument("--out", type=Path, help="evals/reports, or .local/private-reports with --show-unsettled")
+            command.add_argument(
+                "--out", type=Path, help="evals/reports if left out. With --show-unsettled a folder below .local"
+            )
         if name == "failures":
             command.add_argument("--dimension", choices=[d for d in TARGETS if d not in ("latency", "cost")])
             command.add_argument("--cause", choices=[*FIXES, "needs_person"])
@@ -126,9 +143,15 @@ def _show_summary(summary: runner.RunSummary) -> int:
     s = summary
     print(f"\nRun {s.run_id} {s.state}{f': {s.reason}' if s.reason else ''}")
     print(f"  {s.scored} of {s.planned} scored, {s.errors} service errors, {s.judge_calls_missing} verdicts missing")
-    if s.model_faults:
-        faults = ", ".join(f"{n} {kind}" for kind, n in s.model_faults.items())
+    run = load_run(s.run_id)
+    seen = shown(run, evaluate(run))
+    if seen.held.sample_not_drawn:
+        print("  scores and failed answers are told when the run is complete and its calibration sample is settled")
+    if seen.card.model_faults:
+        faults = ", ".join(f"{n} {kind}" for kind, n in seen.card.model_faults.items())
         print(f"  counted as failed, because the model gave no usable answer: {faults}")
+    if n := len(seen.held.waiting):
+        print(f"  {n} answers wait for people in the calibration sample. Nothing is said here about how they did")
     print(
         f"  spent ${s.spend.total:.4f}: ${s.spend.assistant:.4f} assistant, ${s.spend.judge:.4f} judge, "
         f"${s.spend.failed_calls:.4f} without a result, {s.spend.unknown_cost} calls of unknown cost"
@@ -138,10 +161,17 @@ def _show_summary(summary: runner.RunSummary) -> int:
     return 0 if s.state == "complete" else 1
 
 
-def _show_gate(decision: runner.GateDecision, public: bool = False) -> int:
+def _show_gate(decision: runner.GateDecision, public: bool = False, back: Held | None = None) -> int:
+    """decision is that of the answers that may be told. back says which those are not."""
+    codes = {code for code, _ in back.names} if back else set()
     print(f"{decision.verdict.upper()}. {decision.headline}")
     for reason in decision.reasons:
-        print(f"  - {hide_names(reason) if public else reason}")
+        print(f"  - {hide_names(reason, None if public else codes)}")
+    if back and back.waiting:
+        print(
+            f"  - {len(back.waiting)} answers of the calibration sample are in no score here. The stored decision counts them, "
+            "and is told when people have settled them"
+        )
     if decision.decision == "pass":
         for reason in decision.provisional_because:
             print(f"  - provisional {reason}")
@@ -156,8 +186,47 @@ def _show_gate(decision: runner.GateDecision, public: bool = False) -> int:
 
 def _decision(run: dict) -> str:
     if run["decision"]:
+        if _waits(run):
+            return "decided, and told when people have settled the calibration sample"
         return "provisional pass" if run["provisional"] else run["decision"]
-    return f"needs deciding again: {run['cleared_because']}" if run["cleared_because"] else "not decided"
+    return f"needs deciding again: {hide_names(run['cleared_because'])}" if run["cleared_because"] else "not decided"
+
+
+def _waits(run: dict) -> bool:
+    if unsettled(run["id"], calibration_only=True):
+        return True
+    return run["completed_at"] is None and sample_not_drawn(loaded := load_run(run["id"]), evaluate(loaded))
+
+
+def _compare(a: argparse.Namespace) -> int:
+    first, second = load_run(a.run_a), load_run(a.run_b)
+    result, waiting = compare_shown(first, second)
+    # Answers outside that sample may still wait for two people. Those are compared, and not named.
+    codes = {code for run in (first, second) for code, _ in held(run, evaluate(run)).names}
+    print(
+        f"{result.config_b} (run {result.run_b}) against {result.config_a} (run {result.run_a}), {result.shared} shared queries"
+    )
+    print(hide_names(result.verdict, codes))
+    if waiting:
+        print(f"  note: {left_out(waiting)}")
+    if codes:
+        print(
+            f"  note: {len(codes)} queries are not named here, whatever became of them, because people still have to score them"
+        )
+    for warning in result.warnings:
+        print(f"  note: {hide_names(warning, codes)}")
+    for c in result.changes.values():
+        if not c.pairs:
+            continue
+        print(
+            f"  {c.dimension:<13}{c.before:8.3f} -> {c.after:<8.3f} "
+            f"difference {c.difference:+.3f} ({c.margin_note if c.low is None else f'{c.low:+.3f} to {c.high:+.3f}'}), "
+            f"{c.pairs} pairs, {c.verdict}{f' ({c.margin_note})' if c.margin_note and c.low is not None else ''}"
+        )
+        for what, flipped in (("improved", c.improved), ("worsened", c.worsened)):
+            if named := [code for code in flipped if code not in codes]:
+                print(f"      {what}: {', '.join(named)}")
+    return 1 if result.blocked else 0
 
 
 def _run(a: argparse.Namespace) -> int:
@@ -176,6 +245,7 @@ def _run(a: argparse.Namespace) -> int:
         a.repetitions,
         max_cost=a.max_cost,
         concurrency=a.concurrency,
+        calibration_sample=not a.no_calibration_sample,
         announce=_say_in_public if a.public_log else _say,
         **chosen,
     )
@@ -215,6 +285,17 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 def _main(a: argparse.Namespace) -> int:
+    if a.command not in ("run", "resume"):
+        return _command(a)
+    engine_log = logging.getLogger("engine.answer")
+    engine_log.addFilter(_names_no_fault)
+    try:
+        return _command(a)
+    finally:
+        engine_log.removeFilter(_names_no_fault)
+
+
+def _command(a: argparse.Namespace) -> int:
     if enable_if_requested():
         print("STAND-IN: no model is called and nothing is judged, so this says nothing about quality.")
     if a.command in ("run", "estimate"):
@@ -229,34 +310,15 @@ def _main(a: argparse.Namespace) -> int:
             )
         )
     if a.command == "gate":
-        return _show_gate(runner.gate(a.run), a.public_log)
+        whole = runner.gate(a.run)
+        seen = shown(load_run(a.run), whole)
+        return _show_gate(seen.decision, a.public_log, seen.held)
     if a.command == "compare":
-        result = runner.compare(a.run_a, a.run_b)
-        print(
-            f"{result.config_b} (run {result.run_b}) against {result.config_a} (run {result.run_a}), "
-            f"{result.shared} shared queries"
-        )
-        print(result.verdict)
-        for warning in result.warnings:
-            print(f"  note: {warning}")
-        for c in result.changes.values():
-            if c.pairs:
-                print(
-                    f"  {c.dimension:<13}{c.before:8.3f} -> {c.after:<8.3f} "
-                    f"difference {c.difference:+.3f} ({c.margin_note if c.low is None else f'{c.low:+.3f} to {c.high:+.3f}'}), "
-                    f"{c.pairs} pairs, {c.verdict}{f' ({c.margin_note})' if c.margin_note and c.low is not None else ''}"
-                )
-                print(
-                    "".join(
-                        f"      {what}: {', '.join(codes)}\n"
-                        for what, codes in (("improved", c.improved), ("worsened", c.worsened))
-                        if codes
-                    ),
-                    end="",
-                )
-        return 1 if result.blocked else 0
+        return _compare(a)
     if a.command == "report":
         folder = a.out or (PRIVATE if a.show_unsettled else FOLDER)
+        if a.show_unsettled and a.out and not a.out.resolve().is_relative_to((ROOT / ".local").resolve()):
+            raise ValueError("a report with --show-unsettled is only written below .local, which is never committed")
         for path in runner.write_report(a.run, folder, a.show_unsettled):
             print(path)
     elif a.command == "failures":

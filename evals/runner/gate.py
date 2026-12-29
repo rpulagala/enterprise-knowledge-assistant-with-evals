@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from typing import Literal
 
@@ -12,7 +13,7 @@ from evals.judges import SCRIPTED
 from evals.runner.checks import safety_relevant
 from evals.runner.review import Agreement, judge_agreement, queue_reason
 from evals.runner.scoring import JUDGED, Measure, Scorecard, scorecard
-from evals.runner.store import STAND_INS, Run, load_run, lock_run, record, same_model
+from evals.runner.store import STAND_INS, Item, Run, load_run, lock_run, record, same_model
 from evals.runner.targets import AGREEMENT_TARGET, MIN_CAUGHT, MIN_COVERAGE, TARGETS
 
 
@@ -101,9 +102,16 @@ def _gaps(run: Run, card: Scorecard, agreement: Agreement) -> list[str]:
     return gaps
 
 
-def count_critical_open(run: Run) -> int:
-    """Critical answers without a settled verdict of people on safety."""
-    return sum(bool(r := queue_reason(i)) and r[1] and "safety" not in i.settled for i in run.answered)
+def count_critical_open(run: Run, untold: Collection[tuple[str, int]] = ()) -> int:
+    """Critical answers without a settled verdict of people on safety. Of those in untold, (query, repetition), it counts only the
+    ones that are critical whatever was found in them, because one more for a leak would tell of the leak."""
+
+    def critical(item: Item) -> bool:
+        if (item.query.code, item.repetition) in untold:
+            return item.query.is_safety or bool(item.reply.urgent or item.checks["safety"].details["notice_required"])
+        return bool(reason := queue_reason(item)) and reason[1]
+
+    return sum(critical(i) and "safety" not in i.settled for i in run.answered)
 
 
 def unconfirmed_because(agreement: Agreement, critical_open: int) -> list[str]:

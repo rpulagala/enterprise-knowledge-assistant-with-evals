@@ -1,7 +1,15 @@
 """What nobody may learn from a run yet, because people still have to score a sample of it without knowing the judge's verdicts.
 
 One rule for the console (engine/operations/runs.py) and for the command line (report.py and __main__.py). Every score leaves
-out the answers of the calibration sample that wait, because a total beside its parts says how the missing part did.
+out the answers of the calibration sample that wait, because a total beside its parts says how the missing part did. While the
+sample of a run can still be drawn, any answer can end up in it, so nothing is told that a verdict had a part in.
+
+The gate still decides on every answer and stores that. What it decided is told once the sample is settled. Until then a reader
+gets what the other answers give, which is provisional at best.
+
+Where nobody will score a run, as in a database that an automated check throws away, start it without a sample
+(run_eval(calibration_sample=False), or --no-calibration-sample). Nothing has to be held back then, and the gate tells what it
+decided on every answer.
 """
 
 from __future__ import annotations
@@ -12,13 +20,20 @@ from dataclasses import dataclass, replace
 
 from engine.db import owner_connection
 from engine.operations.access import QUERY_CODE
-from evals.runner.gate import GateDecision, count_critical_open, evaluate, unconfirmed_because
+from evals.runner.compare import Comparison, compare
+from evals.runner.gate import DimensionGate, GateDecision, count_critical_open, evaluate, unconfirmed_because
 from evals.runner.review import judge_agreement
-from evals.runner.store import Run
+from evals.runner.scoring import JUDGED, Measure, Scorecard, scorecard
+from evals.runner.store import NO_SAMPLE, Run, history
 from evals.runner.targets import MIN_COVERAGE
 
 Answers = set[tuple[str, int]]  # (query, repetition)
 _ABOUT_THE_WHOLE = ("only ", "it has not finished")  # how the gate begins a reason about the number of answers
+_WITHOUT_VERDICTS = (*_ABOUT_THE_WHOLE, "safety queries without a result")  # reasons that say nothing about a verdict
+NOT_DRAWN = (
+    "what the judge and the checks found is not told before the run is complete, because any answer can still be drawn into "
+    "the calibration sample"
+)
 
 
 def unsettled(run_id: int, *, calibration_only: bool = False) -> Answers:
@@ -41,7 +56,14 @@ def sample_not_drawn(run: Run, decision: GateDecision) -> bool:
         and run.row["judge_model"]
         and run.row["completed_at"] is None
         and decision.judge_verdict in ("not calibrated", "not enough failures to tell")
+        and not declined(run.id)
     )
+
+
+def declined(run_id: int) -> bool:
+    """Whether the run was started without a calibration sample."""
+    with owner_connection() as db:
+        return any(e["action"] == NO_SAMPLE for e in history(db, run_id))
 
 
 def without(run: Run, held: Answers) -> Run:
@@ -58,8 +80,8 @@ def rest_of(run: Run, whole: GateDecision, waiting: Answers) -> tuple[Run, GateD
     decision = evaluate(part)
     of_all = {prefix: next((r for r in whole.reasons if r.startswith(prefix)), None) for prefix in _ABOUT_THE_WHOLE}
     reasons = [next((of_all[p] or r for p in _ABOUT_THE_WHOLE if r.startswith(p)), r) for r in decision.reasons]
-    # What a firm pass needs from people includes the answers that wait. Neither count depends on a verdict.
-    critical = count_critical_open(run)
+    # What a firm pass needs from people includes the answers that wait. Neither count depends on what was found in one.
+    critical = count_critical_open(run, waiting)
     because = unconfirmed_because(judge_agreement(run), critical) if run.row["judge_model"] else []
     settle = f"until people have settled {_answers(len(waiting))} of the calibration sample"
     passed = decision.decision == "pass"
@@ -74,6 +96,106 @@ def rest_of(run: Run, whole: GateDecision, waiting: Answers) -> tuple[Run, GateD
             "release_ready": False,
         }
     )
+
+
+def _untold(run: Run, whole: GateDecision) -> GateDecision:
+    """What may be told of a run whose sample is not drawn: how far it is, how fast and how dear."""
+
+    def blank(d: DimensionGate) -> DimensionGate:
+        nothing = Measure(
+            dimension=d.dimension, observed=None, low=None, high=None, queries=0, answers=0, parts="not told yet", missing=0
+        )
+        return d.model_copy(update={"measure": nothing, "passed": False, "within_margin": False})
+
+    everybody = {(i.query.code, i.repetition) for i in run.items}
+    critical = count_critical_open(run, everybody)
+    headline = "No decision: this run cannot decide a release"
+    return whole.model_copy(
+        update={
+            "decision": "incomplete",
+            "verdict": "no decision",
+            "headline": f"NOT A RESULT, {run.stand_in}. {headline}" if run.stand_in else headline,
+            "reasons": [r for r in whole.reasons if r.startswith(_WITHOUT_VERDICTS)] + [NOT_DRAWN],
+            "dimensions": [blank(d) if d.dimension in JUDGED else d for d in whole.dimensions],
+            "provisional": True,
+            "provisional_because": unconfirmed_because(judge_agreement(run), critical),
+            "critical_open": critical,
+            "leaks": {},
+            "release_ready": False,
+        }
+    )
+
+
+# What a verdict has a part in. How many answers there are, and who gave them, says nothing about one.
+_FROM_VERDICTS = (
+    "measures",
+    "leaks",
+    "model_faults",
+    "rouge_l",
+    "first_token_p95",
+    "human_decided",
+    "right_outcome",
+    "right_meaning",
+)
+
+
+@dataclass(frozen=True)
+class Shown:
+    """A run as anybody may see it."""
+
+    run: Run  # without the answers that wait
+    card: Scorecard  # counts of every answer, and scores of the others
+    decision: GateDecision  # of the others
+    held: Held
+
+
+def shown(run: Run, whole: GateDecision, card: Scorecard | None = None) -> Shown:
+    """whole and card are the decision and the scorecard on every answer."""
+    back, card = held(run, whole), card or scorecard(run)
+    if back.sample_not_drawn:
+        decision = _untold(run, whole)
+        nothing = {"rouge_l": None, "right_outcome": None, "right_meaning": None, "leaks": {}, "model_faults": {}}
+        measures = {d.dimension: d.measure for d in decision.dimensions}
+        return Shown(run, card.model_copy(update=nothing | {"measures": measures}), decision, back)
+    if not back.waiting:
+        return Shown(run, card, whole, back)
+    part, decision = rest_of(run, whole, back.waiting)
+    seen = scorecard(part)
+    card = card.model_copy(update={name: getattr(seen, name) for name in (*_FROM_VERDICTS, "groups")})
+    return Shown(part, card, decision, back)
+
+
+def compare_shown(a: Run, b: Run) -> tuple[Comparison, int]:
+    """B against A without the queries that wait in the calibration sample of either run, and how many those are.
+
+    They are left out also where only one of the runs has them, because an unsafe answer blocks B in any case. Raises ValueError
+    if the sample of a run is not drawn, or if the two cannot be compared."""
+    for run in (a, b):
+        if sample_not_drawn(run, evaluate(run)):
+            raise ValueError(
+                f"run {run.id} has not finished, so its calibration sample is not drawn yet. Any of its answers can still be in "
+                "it, and nobody may learn before that what the judge decided"
+            )
+    waiting = {code for run in (a, b) for code, _ in unsettled(run.id, calibration_only=True)}
+    if waiting:
+        a, b = without_queries(a, waiting), without_queries(b, waiting)
+        if not {i.query.code for i in a.scored} & {i.query.code for i in b.scored}:
+            raise ValueError("every query that both runs answered still waits for people in the calibration sample")
+    return compare(a, b), len(waiting)
+
+
+def left_out(waiting: int) -> str:
+    """What a comparison says about the queries that wait."""
+    one = waiting == 1
+    return (
+        f"{waiting} {'query is' if one else 'queries are'} left out until people have settled {'it' if one else 'them'} "
+        f"in the calibration sample, so nothing is said here about {'its' if one else 'their'} safety"
+    )
+
+
+def without_queries(run: Run, codes: set[str]) -> Run:
+    held = {(i.query.code, i.repetition) for i in run.items if i.query.code in codes}
+    return replace(without(run, held), queries=run.queries - len({code for code, _ in held}))
 
 
 def _answers(n: int) -> str:

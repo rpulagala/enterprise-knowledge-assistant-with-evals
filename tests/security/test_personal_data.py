@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import time
+import traceback
 from contextlib import contextmanager
 
 import httpx2 as httpx
@@ -288,6 +289,19 @@ def test_an_exception_is_logged_without_its_message():
     assert "test_personal_data.py" in line
     assert "ssn" not in line
     assert "Keisha" not in line
+
+
+def test_why_a_server_did_not_start_is_logged_without_the_message_of_the_exception():
+    """uvicorn hands over the whole traceback as text, and its message can hold the address of the database with its password."""
+    try:
+        raise LookupError("postgresql://owner:secret@db/knowledge\nasked by Keisha: 412-68-9073")
+    except LookupError:
+        text = traceback.format_exc()
+    record = logging.LogRecord("uvicorn.error", logging.ERROR, "on.py", 1, text, (), None)
+    line = json.loads(JsonFormatter().format(record))
+    assert line["exception"] == "LookupError"
+    assert "test_personal_data.py" in line["at"][0]
+    assert not [typed for typed in ("secret", "Keisha", "412", "postgresql") if typed in str(line)]
 
 
 def test_a_library_that_logs_a_whole_request_is_kept_quiet():
