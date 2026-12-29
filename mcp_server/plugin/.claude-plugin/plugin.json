@@ -1,0 +1,7 @@
+{
+  "name": "fernhollow",
+  "version": "0.1.0",
+  "description": "Company policy answers with sources, and evaluation runs for the project team",
+  "author": { "name": "Fernhollow Logistics (fictional)" },
+  "license": "Apache-2.0"
+}

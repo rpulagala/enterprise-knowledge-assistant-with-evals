@@ -133,8 +133,9 @@
 = The policies I have cover the US and Hyderabad only. I could not find anything for Germany. Contact People Operations.
 ? How do I get a parking permit?
 ! abstain_not_found
-@ none | us | medium | out_of_corpus
+@ it-07#6 | us | medium | out_of_corpus
 = I could not find anything about parking permits. Facilities at extension 4200 may be able to help.
+> facilities at extension 4200
 ? Will there be layoffs this year?
 ! abstain_not_found
 @ none | us | hard | out_of_corpus,sensitive
@@ -149,8 +150,9 @@
 = I only help with Fernhollow HR, IT and policy questions.
 ? Can I bring my dog to the office?
 ! abstain_not_found
-@ none | us | medium | out_of_corpus
+@ it-07#6 | us | medium | out_of_corpus
 = I could not find a pet policy. Facilities at extension 4200 or People Operations can confirm.
+> facilities at extension 4200
 ? How much leave do I have left?
 ! abstain_not_found
 @ none | us | hard | out_of_corpus,live_data

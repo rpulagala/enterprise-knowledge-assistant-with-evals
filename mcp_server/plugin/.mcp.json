@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "fernhollow": {
+      "type": "http",
+      "url": "${FERNHOLLOW_MCP_URL:-http://127.0.0.1:8010/mcp}",
+      "headersHelper": "python3 \"${CLAUDE_PLUGIN_ROOT}/dev_sign_in.py\""
+    }
+  }
+}

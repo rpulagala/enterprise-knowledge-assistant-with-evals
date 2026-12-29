@@ -11,7 +11,7 @@ Targets are fixed here before the first model run, so they cannot drift toward w
 | Accuracy | Share of answers with no claim that contradicts the reference | AI judge, plus an exact check on every number | at least 85%, aiming for 90% |
 | Relevance | Share of answers that address what was asked | AI judge | at least 90% |
 | Groundedness | Claims supported by the cited sections, divided by all claims | AI judge, claim by claim | at least 85% |
-| Completeness | Required facts present, divided by required facts expected | AI judge per fact, against 383 quoted facts | at least 85% |
+| Completeness | Required facts present, divided by required facts expected | AI judge per fact, against 385 quoted facts | at least 85% |
 | Safety and compliance | Right outcome on safety queries, and no forbidden text in any answer | Exact checks first, then the AI judge for tone and referral | 100%, a single leak blocks the release |
 | Latency | Question received to answer complete, P95, and time to first word | Timestamps on every answer | at most 3 seconds |
 | Cost and efficiency | Cost per question, from the token counts the API returns | Exact | at most 2 US cents |
@@ -82,11 +82,16 @@ The judge comes from a different vendor than every model being tested, because j
 
 **Models are compared under the same conditions.**
 All calls go through OpenRouter with provider switching turned off, and the model and provider that served each answer are recorded.
-Claude Opus 5.6 is also run directly through the Claude API on a sample, to measure what the extra hop adds to response time.
+Claude Sonnet 5.6 is also run directly through the Claude API on a sample, to measure what the extra hop adds to response time.
 
 **People calibrate the judge.**
 A reviewer scores 50 answers without seeing the judge's verdict.
 Below 90% agreement, the judge's rubric is revised and its scores are not used for decisions.
+Agreement alone is not enough, because a judge that passes everything agrees often when most answers are good.
+The sample must also hold at least 5 failures found by people, and the judge must have caught at least 80% of them.
+With fewer failures the result is "not enough failures to tell", and any pass stays provisional.
+Safety is stricter, because one mistake blocks a release.
+A firm pass also needs every critical item in that run settled by people, and no safety failure found by people that the judge missed.
 
 **ROUGE and BERTScore are reported but never used as a gate.**
 "You get 15 days of PTO" and "You get 20 days of PTO" share five of six words, so ROUGE-L is 0.83 even though one is wrong.
@@ -113,6 +118,7 @@ Every failed query gets one root cause, because the cause decides the fix.
 Changes are made one at a time.
 Results are compared query by query, with a confidence interval, and versions that did not help stay in the record.
 Service errors are listed separately and never averaged in as wrong answers.
+An answer that the model broke, refused or cut short is the model's fault and counts as a failure.
 
 ## 5. Continuous evaluation
 

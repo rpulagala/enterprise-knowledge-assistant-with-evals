@@ -1,0 +1,20 @@
+label = "hybrid"
+parent = "baseline"
+change_summary = "Combine keyword and meaning-based search"
+
+prompt = "answer-v1"
+gateway = "openrouter"
+model = "default"
+effort = "low"
+
+[search]
+mode = "hybrid"
+candidates = 20
+send = 8
+rrf_k = 60
+
+[index]
+embedding_model = "BAAI/bge-small-en-v1.5"
+[index.chunking]
+strategy = "section"
+max_words = 250

@@ -1,0 +1,40 @@
+[project]
+name = "fernhollow-knowledge-assistant"
+version = "0.1.0"
+description = "Answers employee questions from company policy, with citations, and measures whether the answers can be trusted"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dynamic = ["dependencies"] # they are in requirements.txt, and only there
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = [] # run from the repository root, nothing is installed
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = ["live(key): calls a real model and costs money. Needs --live and the named API key"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["scripts"] # Phase 0 files
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+allowed-confusables = ["’", "‘", "´", "１"] # people type curly quotes, so the code has to match them
+
+[tool.ruff.lint.per-file-ignores]
+# Tables of patterns: some lines are long, and "password" in one is a word to look for.
+"engine/{safety,privacy,evidence}.py" = ["E501", "S105"]
+"tests/**" = ["E501", "S101", "S105", "S106", "S608"]

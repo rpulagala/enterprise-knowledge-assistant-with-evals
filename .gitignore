@@ -7,3 +7,7 @@ node_modules/
 .next/
 .DS_Store
 screenshots/
+.local/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

@@ -1,0 +1,19 @@
+/* The five-step loop of the wireframe. On a phone the arrows become stacked blocks. */
+.loop { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 18px 0 0; padding: 0; }
+.loop li { background: var(--ink); color: var(--bg); padding: 16px 26px 18px 22px; min-height: 172px; margin-right: -10px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%, 16px 50%); }
+.loop li:first-child { clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%); }
+.loop li:not(:first-child) { padding-left: 30px; }
+.loop li:nth-child(3) { background: var(--red); }
+.loop li:last-child { margin-right: 0; }
+.loop h2 { font-size: 17px; margin: 0 0 8px; }
+.loop p { font-size: 14px; margin: 0; }
+.back { position: relative; height: 22px; margin: 4px 9% 0; border: 2px solid var(--red); border-top: 0; }
+.back::before { content: ""; position: absolute; left: -8px; top: -4px; border: 7px solid transparent; border-bottom-color: var(--red); border-top: 0; }
+.repeat { color: var(--red); font-weight: 600; text-align: center; margin: 6px auto; }
+
+@media (max-width: 860px) {
+  .loop { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .loop li, .loop li:first-child, .loop li:not(:first-child) { clip-path: none; margin: 0; min-height: 0; padding: 14px 16px; }
+  .back { display: none; }
+  .repeat { text-align: left; margin: 10px 0; }
+}

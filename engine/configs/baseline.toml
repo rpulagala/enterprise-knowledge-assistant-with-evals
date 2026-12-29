@@ -1,0 +1,20 @@
+label = "baseline"
+change_summary = "First version: keyword search only, whole sections, one prompt"
+released = true
+
+prompt = "answer-v1"    # a file in prompts/
+gateway = "openrouter"
+model = "default"       # the default in config/models.toml, or any model id
+effort = "low"          # left out automatically for a model without reasoning
+
+[search]
+mode = "keyword"        # keyword, vector or hybrid
+candidates = 20         # sections taken from each search
+send = 8                # sections given to the model
+rrf_k = 60              # only used by hybrid
+
+[index]
+embedding_model = "BAAI/bge-small-en-v1.5"
+[index.chunking]
+strategy = "section"    # a chunk is a whole section, unless it is longer than max_words
+max_words = 250

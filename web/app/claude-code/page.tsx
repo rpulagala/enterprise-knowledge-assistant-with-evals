@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import { DataTable } from "@/components/data-table";
+import { Screen } from "@/components/screen";
+import { openScreen } from "@/lib/open-screen";
+import styles from "./claude-code.module.css";
+import { COMMANDS, TOOLS } from "./setup";
+
+export const metadata: Metadata = { title: "Claude Code" };
+
+export default async function Page() {
+  const { blocked } = await openScreen("/claude-code");
+  if (blocked) return blocked;
+  return (
+    <Screen
+      title="The same assistant inside Claude Code"
+      intro="It uses the same engine, permissions and logs as the web app, so one evaluation covers both."
+    >
+      <h2>Set it up</h2>
+      <p>1. Start the server in the root of the repository. This uses the stand-in, so nothing costs money and every reply says that no model was used.</p>
+      <Command label="Start command">{COMMANDS.start}</Command>
+      <p>
+        2. Open Claude Code with the plugin, in a second terminal. It brings the four tools and the command <code>/fernhollow:eval</code>, lasts for
+        one session and changes no settings.
+      </p>
+      <Command label="Setup command">{COMMANDS.plugin}</Command>
+      <details>
+        <summary>Add only the server, without the command</summary>
+        <p>Replace /path/to with the folder of the repository.</p>
+        <Command label="Setup command for the server alone">{COMMANDS.server}</Command>
+      </details>
+      <p>
+        You act as a test person until company sign-in exists in phase 6. From then on, one line is enough:
+      </p>
+      <Command label="Setup command after phase 6">{COMMANDS.later}</Command>
+      <h2>What it looks like</h2>
+      <p>An example of a session, written by hand. It is not a recording.</p>
+      <pre tabIndex={0} role="region" aria-label="Example session" className={styles.session}>
+        {`> my vpn says error 4021, what do i do
+
+  fernhollow - ask_policy
+    question: "my vpn says error 4021, what do i do"
+  Your device certificate has expired. The service desk must
+  renew it, at extension 4100.
+  `}
+        <em>Sources: VPN, Wi-Fi and Remote Access, section 3</em>
+        {`
+
+> /fernhollow:eval dev 6.50
+
+  fernhollow - run_eval
+  The estimate fits your ceiling of $6.50. The run on the dev
+  queries has started, and it stops at the ceiling.`}
+      </pre>
+      <h2>Tools it offers</h2>
+      <DataTable
+        caption="Tools"
+        rows={TOOLS}
+        rowKey={(tool) => tool.name}
+        columns={[
+          { label: "Tool", width: "20%", cell: (tool) => <b>{tool.name}</b> },
+          { label: "What it does", cell: (tool) => tool.does },
+          { label: "Who may call it", width: "24%", cell: (tool) => tool.who },
+        ]}
+      />
+      <p>
+        There is no shared key: each person has their own rights. The tools only read, apart from feedback and evaluation runs. A run needs a
+        ceiling in dollars, and Claude Code asks for your permission before it starts one.
+      </p>
+    </Screen>
+  );
+}
+
+function Command({ label, children }: { label: string; children: string }) {
+  return (
+    <pre tabIndex={0} role="region" aria-label={label}>
+      $ {children}
+    </pre>
+  );
+}

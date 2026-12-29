@@ -1,0 +1,124 @@
+import { expect, expectNoSidewaysScroll, GROUPS, signIn, test } from "./support/test";
+
+const SCREENS = GROUPS.flatMap((group) => group.screens.map(([href, name]) => ({ href, name, group: group.name })));
+
+test("navigation reaches all 12 screens", { tag: "@looks" }, async ({ page }) => {
+  expect(SCREENS).toHaveLength(12);
+  await signIn(page);
+  // A real redirect. One that a page makes while it is streamed shows up now and then as an error in the browser.
+  const start = await page.request.get("/", { maxRedirects: 0 });
+  expect([start.status(), start.headers().location]).toEqual([307, "/overview"]);
+  await page.goto("/");
+  await expect(page).toHaveURL("/overview");
+  const menu = page.getByRole("navigation", { name: "Screens" });
+  await expect(menu.getByRole("list")).toHaveCount(4);
+  await expect(menu.getByRole("link")).toHaveText(SCREENS.map((screen) => screen.name));
+  for (const { href, name, group } of SCREENS) {
+    await menu.getByRole("list", { name: group }).getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(href);
+    await expect(menu.locator("[aria-current]")).toHaveText([name]);
+    await expect(menu.locator("[aria-current]")).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page).toHaveTitle(`${name} - Fernhollow Knowledge Assistant`);
+  }
+});
+
+test("no screen scrolls sideways on a phone in light or dark", { tag: "@looks" }, async ({ page }) => {
+  await signIn(page);
+  for (const { href, name } of SCREENS) {
+    await page.goto(href);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+    await test.step(name, () => expectNoSidewaysScroll(page));
+  }
+});
+
+test("a role sees only its screens, and an address does not open another", async ({ page }) => {
+  await signIn(page, "test-us");
+  await page.goto("/ask");
+  await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("link")).toHaveText(["Overview", "Plan and steps", "Ask", "Claude Code"]);
+  for (const { href, group } of SCREENS.filter((screen) => ["Evaluation", "Operations"].includes(screen.group))) {
+    await page.goto(href);
+    await expect(page.getByRole("heading", { level: 1 }), `${group} ${href}`).toHaveText("This screen is not open to you");
+  }
+  await signIn(page, "test-reviewer");
+  await page.goto("/console/review");
+  await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("link")).toHaveCount(12);
+});
+
+test("the development sign-in is marked, and its token stays out of the page", async ({ page }) => {
+  await page.goto("/console/queries");
+  await expect(page.getByText("Development sign-in. Not for real use.")).toBeVisible();
+  await page.getByLabel("Act as").selectOption({ label: "Reviewer, scores answers" });
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const bar = page.getByRole("note", { name: "Development" });
+  await expect(bar).toContainText("test-reviewer, reviewer");
+  await expect(bar).toContainText("no model");
+  await expect(page).toHaveURL("/console/queries");
+  const [cookie] = await page.context().cookies();
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax" });
+  expect(await page.evaluate(() => document.cookie)).toBe("");
+  expect(await page.content()).not.toContain(cookie!.value);
+  await bar.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
+  expect(await page.context().cookies()).toEqual([]);
+});
+
+test("signing in leads back to the exact address, and never out of the app", async ({ page }) => {
+  const enter = async (next?: string) => {
+    if (next != null) await page.locator('input[name="next"]').evaluate((input, value) => {
+      // What a page that somebody else made could send. The form fills the field itself, so it is changed on its way out.
+      input.closest("form")!.addEventListener("formdata", (event) => event.formData.set("next", value));
+    }, next);
+    await page.getByLabel("Act as").selectOption({ label: "Reviewer, scores answers" });
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("note", { name: "Development" })).toContainText("test-reviewer");
+    const address = new URL(page.url());
+    await page.context().clearCookies();
+    return address;
+  };
+  for (const link of ["/console/queries?domain=hr&search=paid%20leave%20%26%20PTO", "/console/scorecard?run=1#groups", "/operations/documents/hr-04"]) {
+    await page.goto("about:blank"); // or a change after # would load nothing
+    await page.goto(link);
+    const { origin, pathname, search, hash } = await enter();
+    expect([origin, `${pathname}${search}${hash}`]).toEqual([process.env.E2E_WEB_URL, link]);
+  }
+  for (const bad of ["//example.com", "https://example.com/ask", "/\\example.com", "/\t/example.com", "javascript:alert(1)", "/api/me", "/ask/../../x", ""]) {
+    await page.goto("/ask");
+    const { origin, pathname } = await enter(bad);
+    expect([origin, pathname], bad).toEqual([process.env.E2E_WEB_URL, "/overview"]);
+  }
+});
+
+test("a write needs the app's own header and origin", async ({ page, request }) => {
+  await signIn(page);
+  await page.goto("/overview");
+  const origin = new URL(page.url()).origin;
+  const cookie = (await page.context().cookies()).map(({ name, value }) => `${name}=${value}`).join("; ");
+  const send = (headers: Record<string, string>) =>
+    request.post("/api/operations/gaps/999999/sent", { headers: { cookie, ...headers } }).then((reply) => reply.status());
+  expect(await send({ origin: "https://example.com", "x-requested-with": "fernhollow" })).toBe(403);
+  expect(await send({ origin })).toBe(403);
+  expect(await send({ "x-requested-with": "fernhollow" })).toBe(403);
+  expect(await send({ origin, "x-requested-with": "fernhollow" })).toBe(404); // it got through, and there is no such topic
+  expect((await request.get("/api/auth/dev-sign-in")).status()).toBe(404);
+  expect((await request.get("/api/evaluation/runs")).status()).toBe(401);
+});
+
+test("the emergency text comes without a sign-in", async ({ request }) => {
+  const reply = await request.post("/api/safety-notice", { data: { question: "Someone collapsed in the warehouse" } });
+  expect(await reply.json()).toMatchObject({ urgent: "emergency", notice: expect.stringContaining("911") });
+});
+
+test("the keyboard reaches the content first and shows where it is", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/overview");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Tab");
+  const first = page.getByRole("link", { name: "Overview" });
+  await expect(first).toBeFocused();
+  expect(await first.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+});

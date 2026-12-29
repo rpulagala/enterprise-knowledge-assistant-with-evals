@@ -1,0 +1,9 @@
+.figures { width: 100%; margin: 14px 0; }
+.figures th, .figures td { font-size: 16px; font-weight: 400; color: var(--ink); border-bottom: 1px solid var(--line); }
+.figures td { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Labels of one or two lines beside each other: the fields still stand on one line, and a remark has a row of its own. */
+.inputs { row-gap: 0; }
+.input { display: grid; grid-row: span 2; grid-template-rows: subgrid; margin-bottom: 14px; }
+.input label { display: flex; flex-direction: column; justify-content: flex-end; }
+.remark { display: block; margin-top: 4px; }
+.measured .figures { max-width: 560px; }

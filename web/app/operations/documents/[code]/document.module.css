@@ -1,0 +1,8 @@
+.back { display: inline-block; margin-bottom: 14px; }
+.groups { border: 0; margin: 0; padding: 0; }
+.groups legend { padding: 0; font-size: 15px; }
+.groups label { display: flex; align-items: center; min-height: 40px; font-size: 16px; }
+.text h3 { margin: 20px 0 0; }
+.text p { white-space: pre-line; }
+.dates { display: block; }
+.first { margin-top: 0; }
