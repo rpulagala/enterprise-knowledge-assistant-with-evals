@@ -10,7 +10,7 @@ export const JUDGED = Object.fromEntries(
   (["accuracy", "relevance", "groundedness", "completeness", "safety"] as const).map((name) => [name, DIMENSIONS[name]]),
 ) as Record<Judged, string>;
 
-/** The decision on record. A pass that waits for people to check the judge is never called a pass. */
+/** The decision on record, unless it waits for people to settle the calibration sample. A pass that waits for people to check the judge is never called a pass. */
 export function onRecord(run: Run): string | null {
   if (!run.decision) return null;
   return VERDICTS[run.decision === "pass" ? (run.provisional ? "provisional pass" : "pass") : run.decision === "blocked" ? "blocked" : "no decision"];
@@ -22,7 +22,7 @@ export const scope = (run: Run) => (run.split ? `${SPLITS[run.split]?.toLowerCas
 /** One line for a list of runs. A run that is not a result says so here too. */
 export function runLine(run: Run): string {
   const undecided = run.cleared_because ? "has to be decided again" : run.judged || run.state !== "complete" ? STATES[run.state] : "no judge, so no decision";
-  const state = onRecord(run)?.toLowerCase() ?? undecided;
+  const state = run.decision_waits ? "decision waits for the calibration sample" : (onRecord(run)?.toLowerCase() ?? undecided);
   return `Run ${run.id}: ${run.config}, ${scope(run)}, ${dayUtc(run.started_at)}, ${state}${run.stand_in ? ", not a result" : ""}`;
 }
 

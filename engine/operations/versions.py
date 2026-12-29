@@ -41,8 +41,9 @@ class VersionRow(BaseModel):
     p95_seconds: float | None
     cost_per_question_usd: float | None
     failed_gates: list[Plain]
-    gate_verdict: runs.Verdict | None  # of the gate on that run as its scores are now. "provisional pass" is not a pass
+    gate_verdict: runs.Verdict | None  # of the gate on the scores that are shown. "provisional pass" is not a pass
     judged: bool | None  # False if no judge scored that run, so nothing but speed and cost is measured
+    waiting: int  # answers of that run that no score here counts, because people have not settled them in the calibration sample
 
 
 class VersionSettings(VersionRow):
@@ -96,8 +97,8 @@ _NAMES = {"latency": "p95_seconds", "cost": "cost_per_question_usd"}
 def _scores(run_id: int | None) -> dict:
     names = ("accuracy", "relevance", "groundedness", "completeness", "safety", "p95_seconds", "cost_per_question_usd")
     if run_id is None:
-        return dict.fromkeys(names) | {"stand_in": None, "failed_gates": [], "gate_verdict": None, "judged": None}
-    loaded = runs.load(run_id)
+        return dict.fromkeys(names) | {"stand_in": None, "failed_gates": [], "gate_verdict": None, "judged": None, "waiting": 0}
+    _, loaded, waiting = runs.shown(run_id)
     gates = loaded.decision.dimensions
     return {_NAMES.get(d.dimension, d.dimension): d.measure.observed for d in gates} | {
         "stand_in": loaded.run.stand_in,
@@ -110,6 +111,7 @@ def _scores(run_id: int | None) -> dict:
         ],
         "gate_verdict": loaded.decision.verdict,
         "judged": bool(loaded.run.row["judge_model"]),
+        "waiting": waiting,
     }
 
 
@@ -153,7 +155,7 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
     A query whose answer waits in the calibration sample of either run is not compared at all. A comparison of a few queries
     would otherwise say what the judge decided on it. Raises ValueError if they cannot be compared fairly, and says why.
     """
-    a, b = runs.load(run_a).run, runs.load(run_b).run
+    a, b = _comparable(run_a), _comparable(run_b)
     waiting = {code for run in (a, b) for code, _ in runs.unsettled_calibration(run.id)}
     waiting &= {i.query.code for i in a.items} & {i.query.code for i in b.items}
     if waiting:
@@ -190,9 +192,19 @@ def compare(run_a: int, run_b: int, viewer: Employee) -> Compared:
     )
 
 
+def _comparable(run_id: int) -> Run:
+    loaded = runs.load(run_id)
+    if runs.sample_not_drawn(loaded):
+        raise ValueError(
+            f"run {run_id} has not finished, so its calibration sample is not drawn yet. Any of its answers can still be in it, "
+            "and nobody may learn before that what the judge decided"
+        )
+    return loaded.run
+
+
 def _without(run: Run, codes: set[str]) -> Run:
-    items = [i for i in run.items if i.query.code not in codes]
-    return replace(run, items=items, planned=run.planned - (len(run.items) - len(items)), queries=run.queries - len(codes))
+    held = {(i.query.code, i.repetition) for i in run.items if i.query.code in codes}
+    return replace(runs.without(run, held), queries=run.queries - len(codes))
 
 
 def _hidden_codes(viewer: Employee, *run_ids: int) -> set[str]:
@@ -240,7 +252,9 @@ def _refuse_unsafe(row: dict, person: Employee) -> None:
         raise Conflict(f"{what} for people in the calibration sample. Settle that first, then decide")
     if parent and parent["run_id"]:
         try:
-            change = runner.compare(runs.load(parent["run_id"]).run, loaded.run)
+            before, after = runs.load(parent["run_id"]).run, loaded.run
+            held = {code for run in (before, after) for code, _ in runs.unsettled_calibration(run.id)}  # none is about safety
+            change = runner.compare(_without(before, held), _without(after, held))
         except ValueError as error:
             raise Conflict(f"it cannot be compared with {row['parent']}: {error}") from None
         if change.blocked:
@@ -252,7 +266,7 @@ def _refuse_unsafe(row: dict, person: Employee) -> None:
 
 
 def model_costs() -> list[ModelCost]:
-    """Measured cost of a question by model, cheapest first, then the candidates that were never run."""
+    """Measured cost of a question, one row for each model, cheapest first, then the candidates that were never run."""
     with owner_connection() as db:
         rows = db.execute(
             """SELECT c.model, coalesce(a.model_served IN ('stand-in', 'scripted-assistant'), false) AS stand_in,
@@ -264,6 +278,8 @@ def model_costs() -> list[ModelCost]:
                WHERE e.status = 'scored' GROUP BY 1, 2 HAVING count(a.cost_usd) > 0 ORDER BY 4"""
         ).fetchall()
     candidates, target = model_settings().candidates, TARGETS["cost"].value
+    # A test program that played a model is of interest only until that model has really been run.
+    real = {r["model"] for r in rows if not r["stand_in"]}
     found = [
         ModelCost(
             model=r["model"],
@@ -276,8 +292,9 @@ def model_costs() -> list[ModelCost]:
             target_usd=target,
         )
         for r in rows
+        if not (r["stand_in"] and r["model"] in real)
     ]
-    measured = {m.model for m in found if not m.stand_in}
+    listed = {m.model for m in found}
     return found + [
         ModelCost(
             model=m,
@@ -290,5 +307,5 @@ def model_costs() -> list[ModelCost]:
             target_usd=target,
         )
         for m in candidates
-        if m not in measured
+        if m not in listed
     ]

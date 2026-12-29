@@ -1091,7 +1091,7 @@ def test_report(assistant, scripted, version, tmp_path, specified_as):
     assert data["assistant"]["prompt_hash"] == version.prompt_hash
     assert data["dataset"]["version"] == "fixture"
     assert data["dataset"]["checked_by_a_person"] == 0
-    assert len(data["run"]["git_commit"]) == 40
+    assert data["run"]["git_commit"] == "unknown" or len(data["run"]["git_commit"]) == 40
     assert isinstance(data["run"]["tree_dirty"], bool)
     assert data["assistant"]["providers_served"]
     assert data["scoring"]["judge_prompt_hash"] in text

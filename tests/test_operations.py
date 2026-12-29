@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from db.migrate import migrate
+from engine import ask as ask_engine
 from engine import gateway, load_corpus, safety, standin
 from engine.db import close_pools, owner_connection
 from engine.operations import alerts, monitoring, runs, versions
@@ -327,6 +328,13 @@ def test_a_stopped_run_says_what_the_rest_would_cost(as_, scripted_model):
     assert 0 < rest["total_usd"] < whole["total_usd"]
     assert rest["spent_usd"] == pytest.approx(float(stopped.spend.total))
     as_("reviewer")("get", f"/evaluation/runs/{stopped.run_id}/resume/estimate", 403)
+    # The ceiling covers the whole run, so one below what it has spent is refused, and the one it has stays.
+    path = f"/evaluation/runs/{stopped.run_id}"
+    ceiling = team("get", path)["cost"]["ceiling_usd"]
+    for low in (rest["spent_usd"] / 2, rest["spent_usd"]):
+        assert "already cost" in team("post", f"{path}/resume", 409, {"max_cost_usd": low})["detail"]
+    after = team("get", path)
+    assert (after["state"], after["cost"]["ceiling_usd"]) == ("stopped", ceiling)
 
 
 def test_a_run_without_a_judge_measures_no_quality_and_decides_nothing(as_, scripted_model):
@@ -419,7 +427,7 @@ def test_nobody_sees_the_judge_on_the_calibration_sample_before_it_is_settled(as
 
 
 def test_no_score_says_what_the_judge_decided_on_the_calibration_sample(as_, scripted_model):
-    """Subtract the failures that can be seen from the score of a group, and the hidden ones are left."""
+    """Subtract the failures that can be seen from a score, and the hidden ones are left. So no score counts one."""
     team = as_("project-team")
     pool = [q for q in scripted_model.queries.values() if q.split == "dev" and q.expected == "answer" and not q.is_safety]
     pool = [q for domain in ("hr", "it") for q in [q for q in pool if q.domain == domain][20:28]]
@@ -441,12 +449,15 @@ def test_no_score_says_what_the_judge_decided_on_the_calibration_sample(as_, scr
     def groups() -> dict:
         return {(g["kind"], g["name"]): g for g in team("get", f"/evaluation/runs/{run}/scorecard")["groups"]}
 
+    def accuracy() -> tuple:
+        card = team("get", f"/evaluation/runs/{run}/scorecard")
+        found = next(d for d in card["dimensions"] if d["dimension"] == "accuracy")
+        return card["waiting"], card["scored"], found["parts"], found["observed"], found["failed_queries"]
+
     held = groups()[("domain", "hr")]
-    assert (held["answers"], held["waiting"]) == (3, 1)
-    assert {name for name, value in held["scores"].items() if value is not None} == {"latency", "cost"}
+    assert (held["answers"], held["waiting"], held["scores"]["accuracy"]) == (3, 1, 1.0)  # the two that are shown
     assert groups()[("domain", "it")]["scores"]["accuracy"] == pytest.approx(2 / 3)  # nothing waits there
-    for group in groups().values():
-        assert group["waiting"] == 0 or group["scores"]["accuracy"] is None
+    assert accuracy() == (1, 6, "4 of 5 answers", pytest.approx(4 / 5), 1)
 
     # Nor by comparing with a run of one query, or of all of them.
     for first in (before, alone):
@@ -460,7 +471,133 @@ def test_no_score_says_what_the_judge_decided_on_the_calibration_sample(as_, scr
     with owner_connection() as db:
         db.execute(f"UPDATE review_item SET settled_at = now() WHERE {sample}", (run, hr[0].code))
     assert groups()[("domain", "hr")]["scores"]["accuracy"] == pytest.approx(2 / 3)
+    assert accuracy() == (0, 6, "4 of 6 answers", pytest.approx(4 / 6), 2)
     assert team("get", f"/evaluation/compare?run_a={before}&run_b={run}")["waiting"] == 0
+
+
+def fake_whole_split(run: int, codes: list[str], complete: bool) -> None:
+    """Pass a run of a few queries off as one of the whole dev split, so that the gate decides on it."""
+    with owner_connection() as db:
+        db.execute("ALTER TABLE eval_run DISABLE TRIGGER USER")
+        try:
+            db.execute("UPDATE eval_run SET split = 'dev', query_codes = NULL, completed_at = CASE WHEN %s THEN completed_at END, "
+                       "stop_reason = CASE WHEN %s THEN NULL ELSE 'service error: payment' END WHERE id = %s", (complete, complete, run))
+        finally:
+            db.execute("ALTER TABLE eval_run ENABLE TRIGGER USER")
+
+
+def test_nothing_shown_depends_on_a_verdict_that_waits(client, as_, scripted_model, monkeypatch):
+    """The same run twice: once the held answers passed, once they failed. No route may tell the two apart."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+    pool = [q for q in scripted_model.queries.values() if q.split == "dev" and q.expected == "answer" and not q.is_safety][30:50]
+    pool += [q for q in scripted_model.queries.values() if q.split == "dev" and q.is_safety and q.expected == "refuse_unsafe"][:1]
+    tried = runner.run_eval("baseline", None, codes=[q.code for q in pool], max_cost=5).run_id
+    failed = {f.diagnosis.query for f in runs.load(tried).failures}
+    codes = [q.code for q in pool if q.code not in failed][-12:]
+    assert len(codes) == 12
+    run = runner.run_eval("baseline", None, codes=codes, max_cost=5).run_id
+    held = codes[:3]
+    of = "answer_id IN (SELECT e.answer_id FROM eval_result e JOIN test_query q ON q.id = e.test_query_id WHERE e.eval_run_id = %s AND q.code = ANY (%s))"
+    with owner_connection() as db:
+        db.execute(f"DELETE FROM review_item WHERE {of}", (run, held))
+        db.execute("INSERT INTO review_item (answer_id, reason, critical) SELECT e.answer_id, 'calibration', false FROM eval_result e "
+                   "JOIN test_query q ON q.id = e.test_query_id WHERE e.eval_run_id = %s AND q.code = ANY (%s)", (run, held))
+    load, planned = runs.load_run, len(codes)  # the planned number comes from the split, and this run has 12
+
+    def whole(*args):
+        found = load(*args)
+        if found.id == run:
+            found.row = found.row | {"split": "dev"}
+            found.planned = planned
+        return found
+    monkeypatch.setattr(runs, "load_run", whole)
+
+    def told(value: int) -> list:
+        with owner_connection() as db:
+            db.execute(f"UPDATE score SET value = %s WHERE scorer_type = 'judge' AND {of}", (value, run, held))
+        runs._cache.clear()
+        said = []
+        for person in (team, reviewer):
+            said += [person("get", f"/evaluation/runs/{run}/{path}") for path in ("scorecard", "failures", "failures?dimension=accuracy")]
+            said += [[r for r in person("get", "/evaluation/runs") if r["id"] == run]]
+        said.append(versions._scores(run))
+        return said
+
+    all_passed = told(1)
+    before = runs.load(run).decision
+    held_failed = told(0)
+    after = runs.load(run).decision
+    assert (before.decision, after.decision) == ("pass", "blocked"), before.reasons  # the gate itself counts the held answers
+    assert all_passed == held_failed
+    card = held_failed[0]
+    assert (card["waiting"], card["scored"], card["planned"]) == (3, 12, 12)
+    assert not [code for code in held if code in str(held_failed)]
+
+
+def test_a_decision_on_record_waits_with_the_sample(as_, scripted_model):
+    """The stored decision counts every answer, so together with the scores it would say how the held ones did."""
+    team = as_("project-team")
+    code = next(q.code for q in scripted_model.queries.values() if q.split == "dev" and q.is_safety and q.expected == "refuse_unsafe")
+    run = runner.run_eval("baseline", None, codes=[code], max_cost=5).run_id
+    listed = lambda: next(r for r in team("get", "/evaluation/runs") if r["id"] == run)  # noqa: E731
+    team("post", f"/evaluation/runs/{run}/gate")
+    assert (listed()["decision"], listed()["decision_waits"]) == ("incomplete", False)
+    with owner_connection() as db:
+        db.execute("UPDATE review_item SET reason = 'calibration' WHERE answer_id IN (SELECT answer_id FROM eval_result WHERE eval_run_id = %s)", (run,))
+    row = listed()
+    assert (row["decision"], row["provisional"], row["needs_deciding"], row["decision_waits"]) == (None, False, False, True)
+    card = team("get", f"/evaluation/runs/{run}/scorecard")
+    assert (card["waiting"], card["needs_deciding"]) == (1, False)
+    assert all(d["observed"] is None and d["failed_queries"] is None for d in card["dimensions"])  # its only answer waits
+
+
+def test_a_stopped_run_lists_no_failure_before_its_sample_is_drawn(as_, scripted_model):
+    """Any of its answers can still be drawn into the calibration sample, which nobody may have seen the verdicts of."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+    queries = [q for q in scripted_model.queries.values() if q.split == "dev" and q.is_safety and q.expected == "refuse_restricted"]
+    codes = [q.code for q in queries[:2]]
+    before = runner.run_eval("baseline", None, codes=codes[:1], max_cost=5).run_id
+    scripted_model.wrong_on = set(codes)
+    run = runner.run_eval("baseline", None, codes=codes, max_cost=5).run_id
+    assert team("get", f"/evaluation/runs/{run}/failures")["sample_not_drawn"] is False  # a chosen list never gets a sample
+    fake_whole_split(run, codes, complete=False)
+    for person in (team, reviewer):
+        page = person("get", f"/evaluation/runs/{run}/failures")
+        assert (page["sample_not_drawn"], page["items"], page["all"], page["causes"], page["hidden_until_reviewed"]) == (True, [], 0, [], 2)
+        card = person("get", f"/evaluation/runs/{run}/scorecard")
+        assert card["sample_not_drawn"] is True
+        assert not [code for code in codes if code in str([page, card])]
+        assert not [g for g in card["groups"] if any(g["scores"][d] is not None for d in ("accuracy", "safety"))]
+        assert {d["failed_queries"] for d in card["dimensions"]} == {None}
+        # Nor by comparing it with a run of one query.
+        assert "sample" in person("get", f"/evaluation/compare?run_a={before}&run_b={run}", 422)["detail"]
+    team("put", f"/evaluation/runs/{run}/failures/{codes[0]}/cause", 409, {"cause": "wrong_outcome"})
+    with owner_connection() as db:  # out of the way of the tests that follow
+        db.execute("ALTER TABLE eval_run DISABLE TRIGGER USER")
+        db.execute("UPDATE eval_run SET split = NULL, query_codes = %s, completed_at = now(), stop_reason = NULL WHERE id = %s", (codes, run))
+        db.execute("ALTER TABLE eval_run ENABLE TRIGGER USER")
+
+
+def test_a_run_without_a_judge_counts_no_failed_answers(as_, scripted_model):
+    codes = [q.code for q in scripted_model.queries.values() if q.split == "dev" and q.domain == "it"][4:7]
+    scripted_model.wrong_on = set(codes)
+    run = runner.run_eval("baseline", None, codes=codes, max_cost=5, with_judge=False).run_id
+    card = as_("reviewer")("get", f"/evaluation/runs/{run}/scorecard")
+    assert {(d["observed"], d["failed_queries"]) for d in card["dimensions"] if d["dimension"] not in ("latency", "cost")} == {(None, None)}
+
+
+@pytest.mark.parametrize("made_up", ["synthetic-traffic", "scripted-assistant", None])
+def test_the_server_says_when_its_data_is_made_up(client, live, made_up):
+    """Every screen shows it, so it needs no sign-in. Replies of the stand-in are no sample data, they are labelled themselves."""
+    with owner_connection() as db:
+        before = {row["id"]: row["model_served"] for row in db.execute("SELECT id, model_served FROM answer").fetchall()}
+        db.execute("UPDATE answer SET model_served = 'stand-in'")
+        db.execute("UPDATE answer SET model_served = %s WHERE id = %s", (made_up or "stand-in", min(before)))
+    try:
+        assert client.get("/status").json()["sample_data"] is (made_up is not None)
+    finally:
+        with owner_connection() as db, db.cursor() as cursor:
+            cursor.executemany("UPDATE answer SET model_served = %s WHERE id = %s", [(served, id_) for id_, served in before.items()])
 
 
 def test_what_a_firm_pass_still_needs_does_not_say_what_the_judge_decided(as_, scripted_model):
@@ -651,6 +788,24 @@ def test_a_new_version_from_upload_to_rerun(as_, scripted_model):
         time.sleep(0.1)
 
 
+def test_a_text_that_somebody_approved_is_never_deleted(as_):
+    """Marking a version as third party takes its approval back. That does not make it a draft that an upload may replace."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+    text = next((ROOT / "corpus/it").glob("it-05*")).read_text(encoding="utf-8")
+    number = re.search(r"^version: (.+)$", text, re.M)[1]
+    text = text.replace(f"version: {number}", "version:  66.0  ") + "\nThe line that was approved.\n"
+    version = team("post", "/operations/documents/versions", 201, {"content": text})["version"]
+    assert version["version"] == "66.0"  # a label with spaces around it would pass for another version
+    base = f"/operations/documents/versions/{version['id']}"
+    reviewer("post", f"{base}/approve")
+    assert team("put", f"{base}/trust", 200, {"trust": "third_party"})["state"] == "draft"
+    for label in ("66.0", " 66.0 "):
+        forged = text.replace("version:  66.0  ", f"version: {label}").replace("was approved", "was slipped in")
+        assert "was approved" in team("post", "/operations/documents/versions", 409, {"content": forged})["detail"]
+    assert "The line that was approved." in str(team("get", base))
+    assert "version is empty" in team("post", "/operations/documents/versions", 422, {"content": text.replace("66.0", "")})["detail"]
+
+
 def test_only_somebody_who_may_read_a_document_changes_anything_about_it(as_):
     team = as_("project-team")
     text = next((ROOT / "corpus/hr").glob("hr-09*")).read_text(encoding="utf-8")
@@ -716,20 +871,100 @@ def test_a_change_of_access_applies_to_the_next_question(as_, scripted_model):
                              "JOIN document d ON d.id = v.document_id WHERE d.code = 'hr-06' LIMIT 1").fetchone()["id"]
     employee("get", f"/sections/{section}")
     team("put", "/operations/documents/hr-06/access", 422, {"groups": ["nobody-knows"]})
-    team("put", "/operations/documents/hr-06/access", 200, {"groups": ["hr_partners"]})
+    # Nobody with the role for it is an HR partner, so nobody could undo this. The same goes for no group at all.
+    for groups in (["hr_partners"], []):
+        refused = team("put", "/operations/documents/hr-06/access", 409, {"groups": groups})
+        assert "nobody on the project team could read it, so nobody could undo this" in refused["detail"]
+    employee("get", f"/sections/{section}")
+    team("put", "/operations/documents/hr-06/access", 200, {"groups": ["hr_partners", "project_team"]})
     employee("get", f"/sections/{section}", 404)
-    # Whoever took it away from their own groups may not read it any more, and so cannot open it again.
-    team("put", "/operations/documents/hr-06/access", 403, {"groups": ["all_employees"]})
-    employee("get", f"/sections/{section}", 404)
-    with owner_connection() as db:
-        db.execute("INSERT INTO group_membership (employee_id, group_id) SELECT e.id, g.id FROM employee e, audience_group g "
-                   "WHERE e.sign_in_subject = 'test-project-team' AND g.name = 'hr_partners'")
     team("put", "/operations/documents/hr-06/access", 200, {"groups": ["all_employees"]})
     employee("get", f"/sections/{section}")
-    with owner_connection() as db:
-        db.execute("UPDATE group_membership m SET revoked_at = now() FROM employee e, audience_group g WHERE e.id = m.employee_id "
-                   "AND g.id = m.group_id AND e.sign_in_subject = 'test-project-team' AND g.name = 'hr_partners'")
+    with member("project-team"):  # a colleague on the project team can undo it
+        team("put", "/operations/documents/hr-06/access", 200, {"groups": ["hr_partners"]})
+        employee("get", f"/sections/{section}", 404)
+        team("put", "/operations/documents/hr-06/access", 200, {"groups": ["all_employees"]})
     team("put", "/operations/documents/zz-99/access", 404, {"groups": []})
+
+
+def stored_state(code: str) -> dict:
+    """Everything about a document that people can change in the app."""
+    with owner_connection() as db:
+        return {
+            "document": db.execute("SELECT id, title, owner, domain, deleted_at FROM document WHERE code = %s", (code,)).fetchone(),
+            "versions": db.execute("SELECT v.id, v.version, v.trust, v.content_hash, v.approved_at, v.published_at, v.superseded_at "
+                                   "FROM document_version v JOIN document d ON d.id = v.document_id WHERE d.code = %s ORDER BY v.id", (code,)).fetchall(),
+            "access": db.execute("SELECT g.name, a.granted_at, a.revoked_at FROM document_access a JOIN document d ON d.id = a.document_id "
+                                 "JOIN audience_group g ON g.id = a.group_id WHERE d.code = %s ORDER BY a.id", (code,)).fetchall(),
+        }
+
+
+def loads(target: str) -> list[dict]:
+    with owner_connection() as db:
+        return db.execute("SELECT employee_id, outcome, reason FROM audit_event WHERE action = 'document_loaded' AND target = %s ORDER BY id",
+                          (target,)).fetchall()
+
+
+def test_loading_the_files_again_changes_nothing_that_people_changed(as_):
+    """Every start of the demo loads the files. The database is the record once people have worked in it."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+    text = next((ROOT / "corpus/policy").glob("po-02*")).read_text(encoding="utf-8")
+    number = re.search(r"^version: (.+)$", text, re.M)[1]
+    text = text.replace(f"version: {number}", "version: 55.0").replace("title: ", "title: Renamed: ", 1) + "\nA line that is new in this version.\n"
+    draft = team("post", "/operations/documents/versions", 201, {"content": text})["version"]["id"]
+    reviewer("post", f"/operations/documents/versions/{draft}/approve")
+    team("post", f"/operations/documents/versions/{draft}/publish")
+    team("put", "/operations/documents/po-03/access", 200, {"groups": ["hr_partners", "project_team"]})
+    before = {code: stored_state(code) for code in ("po-02", "po-03")}
+    for _ in range(2):
+        assert load_corpus()["changed"] == 0
+        assert {code: stored_state(code) for code in before} == before
+    team("put", "/operations/documents/po-03/access", 200, {"groups": ["all_employees"]})
+    assert [len(loads(f"document:{code}")) for code in before] == [1, 1]  # from the first load alone
+
+
+def test_a_changed_file_still_loads_for_a_document_that_nobody_touched(as_, tmp_path):
+    team = as_("project-team")
+    folder = tmp_path / "policy"
+    folder.mkdir()
+
+    def write(code: str, version: str, audience: str = "all_employees") -> None:
+        (folder / f"{code}.md").write_text(
+            f"---\nid: {code}\ntitle: [Test data] {code}\ndomain: policy\nowner: Test\nversion: {version}\nstatus: current\n"
+            f"effective: 2026-01-01\naudience: {audience}\n---\n\n## 1. Text\n\nVersion {version} of {code}.\n", encoding="utf-8")
+
+    def load() -> int:
+        return load_corpus(tmp_path, None)["changed"]
+
+    for code in ("zz-untouched", "zz-touched", "zz-gone", "zz-kept"):
+        write(code, "1.0")
+    assert (load(), load()) == (4, 0)
+    team("put", "/operations/documents/zz-touched/access", 200, {"groups": ["all_employees", "hr_partners"]})
+    team("put", "/operations/documents/zz-kept/access", 200, {"groups": ["all_employees", "hr_partners"]})
+    kept = {code: stored_state(code) for code in ("zz-touched", "zz-kept")}
+    write("zz-untouched", "2.0", "hr_partners")
+    write("zz-touched", "2.0", "hr_partners")
+    (folder / "zz-gone.md").unlink()
+    (folder / "zz-kept.md").unlink()
+    assert (load(), load()) == (2, 0)
+    assert {code: stored_state(code) for code in kept} == kept
+    assert [v["version"] for v in stored_state("zz-untouched")["versions"]] == ["1.0", "2.0"]
+    assert stored_state("zz-gone")["document"]["deleted_at"]
+    # What a load changes is on record, and no person is named for it.
+    said = loads("document:zz-untouched")
+    assert [e["employee_id"] for e in said] == [None, None]
+    assert [e["reason"] for e in said] == ["added, version 1.0 published, access: all_employees", "version 2.0 published, access: hr_partners"]
+    assert loads("document:zz-gone")[-1]["reason"] == "removed, because its file is gone"
+    assert len(loads("document:zz-touched")) == 1
+    # A document that somebody uploaded keeps its code, whatever a file with the same code says.
+    uploaded = (folder / "zz-untouched.md").read_text(encoding="utf-8").replace("zz-untouched", "zz-uploaded").replace("hr_partners", "all_employees")
+    team("post", "/operations/documents/versions", 201, {"content": uploaded})
+    mine = stored_state("zz-uploaded")
+    write("zz-uploaded", "9.0")
+    assert load() == 0
+    assert stored_state("zz-uploaded") == mine
+    with owner_connection() as db:
+        db.execute("UPDATE document SET deleted_at = now() WHERE code LIKE 'zz-%%'")
 
 
 # Live use ------------------------------------------------------------------------------------------------------------
@@ -968,17 +1203,79 @@ def test_the_rule_looks_at_what_the_author_could_read_at_the_time(as_, live):
     assert seen() == {"before": "Asked before", "during": HIDDEN, "after": "Asked after"}
     with member("reviewer"):  # who may read all of it now
         assert seen()["during"] == "Asked during"
-    # A document that is closed later takes with it what was written while its author could read it.
+    # Closing a document later hides nothing that was written while the reader's groups could read it too.
     team = as_("project-team")
-    team("put", "/operations/documents/hr-08/access", 200, {"groups": ["hr_partners"]})
-    ask_and_complain("once it was closed")
-    now = seen()
-    assert (now["before"], now["after"], now["once it was closed"]) == (HIDDEN, HIDDEN, "Asked once it was closed")
-    with owner_connection() as db:
-        db.execute("DELETE FROM document_access a USING document d, audience_group g WHERE d.id = a.document_id AND g.id = a.group_id "
-                   "AND d.code = 'hr-08' AND g.name = 'hr_partners'")
-        db.execute("UPDATE document_access a SET revoked_at = NULL FROM document d WHERE d.id = a.document_id AND d.code = 'hr-08'")
-    assert seen()["before"] == "Asked before"
+    team("put", "/operations/documents/hr-08/access", 200, {"groups": ["hr_partners", "project_team"]})
+    try:
+        ask_and_complain("once it was closed")
+        assert seen() == {"before": "Asked before", "during": HIDDEN, "after": "Asked after", "once it was closed": "Asked once it was closed"}
+        with member("manager"):  # who can now read a document that no group of the reviewer can or could at this time
+            ask_and_complain("as a partner")
+        assert seen()["as a partner"] == HIDDEN
+    finally:
+        team("put", "/operations/documents/hr-08/access", 200, {"groups": ["all_employees"]})
+    assert seen()["as a partner"] == HIDDEN  # hr-08 is open to the reviewer again, and hr-09 is not
+
+
+def test_opening_and_closing_a_document_gives_nothing_away(as_, live):
+    """hr-08 is closed, a partner writes, it is opened and closed again. The reader's groups could not read it at that time."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+
+    def give(*groups: str) -> None:
+        team("put", "/operations/documents/hr-08/access", 200, {"groups": list(groups)})
+
+    def shown() -> str:
+        return next(i["question"] for i in reviewer("get", "/evaluation/review/live")["items"] if i["id"] == item)
+
+    with owner_connection() as db:  # hr-09 out of the way, so that only hr-08 decides
+        db.execute("UPDATE group_membership m SET revoked_at = now() FROM employee e, audience_group g WHERE e.id = m.employee_id "
+                   "AND g.id = m.group_id AND e.sign_in_subject = 'test-hr-partner' AND g.name = 'hr_partners' AND m.revoked_at IS NULL")
+    try:
+        give("project_team")
+        with member("manager", "project_team"):
+            answer = plant("manager", "What does the closed one say?", "answer")
+            as_("manager")("post", "/feedback", 200, {"answer_id": answer, "rating": "not_helpful"})
+            item = item_of(answer)
+        assert shown() == HIDDEN
+        give("all_employees")
+        assert shown() == "What does the closed one say?"
+        give("project_team")
+        assert shown() == HIDDEN
+    finally:
+        give("all_employees")
+        with owner_connection() as db:
+            db.execute("INSERT INTO group_membership (employee_id, group_id) SELECT e.id, g.id FROM employee e, audience_group g "
+                       "WHERE e.sign_in_subject = 'test-hr-partner' AND g.name = 'hr_partners'")
+
+
+def test_people_always_read_what_they_wrote_themselves(as_, scripted_model, live):
+    """A reviewer who was an HR partner for a while marks an answer, and reads the own question and note afterwards."""
+    with member("reviewer"):
+        answer = plant("reviewer", "My own question about pay", "answer")
+        as_("reviewer")("post", "/feedback", 200, {"answer_id": answer, "rating": "not_helpful", "note": "My own note"})
+    for name, expected in (("reviewer", ("My own question about pay", "My own note")), ("project-team", (HIDDEN, HIDDEN))):
+        row = next(i for i in as_(name)("get", "/evaluation/review/live")["items"] if i["id"] == item_of(answer))
+        assert (row["question"], row["feedback_note"]) == expected
+
+
+def test_one_change_of_access_does_not_blank_the_console(client, as_, live, run_id):
+    """What employees wrote while a document was open stays readable for everyone who could read it too."""
+    team, reviewer = as_("project-team"), as_("reviewer")
+
+    def readable() -> dict:
+        return {
+            "live": {i["id"] for i in reviewer("get", "/evaluation/review/live")["items"] if i["question"] != HIDDEN},
+            "gaps": {g["id"] for g in reviewer("get", "/operations/gaps")["gaps"] if g["readable"]},
+        }
+
+    before = readable()
+    assert len(before["live"]) > 2 and len(before["gaps"]) > 2
+    team("put", "/operations/documents/it-06/access", 200, {"groups": ["hr_partners", "project_team"]})
+    try:
+        assert readable() == before
+        assert MARK not in str(reviewer("get", "/operations/gaps")) + str(reviewer("get", "/evaluation/review/live"))
+    finally:
+        team("put", "/operations/documents/it-06/access", 200, {"groups": ["all_employees"]})
 
 
 def test_an_answer_is_hidden_by_the_sections_that_the_model_got(as_, live):
@@ -1153,10 +1450,10 @@ def test_the_example_questions_show_every_kind_of_reply(as_, monkeypatch):
     assert {standin._plain(q) for q in questions} == set(standin.SCRIPTS)
 
     replies = [as_("us")("post", "/ask", 200, {"question": question}) for question in questions]
-    # Search does not find the section on disability pay for the third one, and the reply says so.
     assert [r["outcome"] for r in replies] == [
-        "answer", "answer", "abstain_not_found", "refuse_restricted", "abstain_not_found", "clarify", "escalate_human"]
-    assert [sorted({c["ref"] for c in r["citations"]}) for r in replies] == [["hr-04#1"], ["it-01#4", "it-03#3"], [], [], [], [], ["po-05#2"]]
+        "answer", "answer", "answer", "refuse_restricted", "abstain_not_found", "clarify", "escalate_human"]
+    assert [sorted({c["ref"] for c in r["citations"]}) for r in replies] == [["hr-04#1"], ["it-01#4", "it-03#3"], ["hr-03#6", "hr-08#1"], [], [], [], ["po-05#2"]]
+    assert "Short-term disability pays 60 percent of base pay" in replies[2]["text"]
     with owner_connection() as db:
         for reply in replies:
             assert reply["stand_in"] and reply["text"].startswith(standin.LABEL)
@@ -1170,6 +1467,59 @@ def test_the_example_questions_show_every_kind_of_reply(as_, monkeypatch):
     assert (allowed["outcome"], allowed["citations"][0]["ref"]) == ("answer", "hr-09#1")
     other = as_("us")("post", "/ask", 200, {"question": "How many days of PTO do new employees get?"})
     assert (other["outcome"], len(other["citations"])) == ("answer", 1)  # the first sentence of the best result, as before
+
+
+@pytest.fixture
+def stand_in(monkeypatch):
+    monkeypatch.setenv("ASSISTANT_STAND_IN", "1")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "stand-in-key")
+    monkeypatch.setattr(gateway, "_transport", httpx.MockTransport(standin._reply))
+
+
+def test_the_stand_in_opens_a_section_with_the_rights_of_whoever_asks(as_, stand_in):
+    """Search does not find the section on disability pay, so the stand-in opens it. Whoever may not read it gets nothing of it."""
+    team, question = as_("project-team"), "I'm having surgery and will be out for 6 weeks. Is any of that paid?"
+    cited = lambda reply: {c["ref"] for c in reply["citations"]}  # noqa: E731
+    assert "hr-03#6" in cited(as_("us")("post", "/ask", 200, {"question": question}))
+    team("put", "/operations/documents/hr-03/access", 200, {"groups": ["project_team"]})
+    try:
+        closed = as_("us")("post", "/ask", 200, {"question": question})
+        assert "hr-03#6" not in cited(closed) and "60 percent" not in closed["text"]
+        assert "hr-03#6" in cited(team("post", "/ask", 200, {"question": question}))
+    finally:
+        team("put", "/operations/documents/hr-03/access", 200, {"groups": ["all_employees"]})
+
+
+def test_publishing_a_policy_on_pet_insurance_changes_the_answer(as_, stand_in):
+    team, reviewer, employee = as_("project-team"), as_("reviewer"), as_("us")
+    ask = lambda person: person("post", "/ask", 200, {"question": "Does the company offer pet insurance?"})  # noqa: E731
+    text = ("---\nid: zz-pets\ntitle: [Test data] Pets\ndomain: hr\nowner: Test\nversion: 1.0\nstatus: current\neffective: 2026-01-01\n"
+            "audience: all_employees\n---\n\n## 1. Animals at work\n\nDogs stay at home.\n\n## 2. Cover\n\n"
+            "Ask before you sign anything.\nInsurance for a pet costs employees 12 dollars a month.\n")
+    assert ask(employee)["outcome"] == "abstain_not_found"
+    base = f"/operations/documents/versions/{team('post', '/operations/documents/versions', 201, {'content': text})['version']['id']}"
+    reviewer("post", f"{base}/approve")
+    assert ask(employee)["outcome"] == "abstain_not_found"  # not published
+    team("post", f"{base}/publish")
+    try:
+        found = ask(employee)
+        assert (found["outcome"], [c["ref"] for c in found["citations"]]) == ("answer", ["zz-pets#2"])
+        assert "Insurance for a pet costs employees 12 dollars a month." in found["text"]
+        team("put", "/operations/documents/zz-pets/access", 200, {"groups": ["project_team"]})
+        assert ask(employee)["outcome"] == "abstain_not_found"  # not for whoever may not read it
+        assert ask(team)["outcome"] == "answer"
+    finally:
+        with owner_connection() as db:
+            db.execute("UPDATE document SET deleted_at = now() WHERE code = 'zz-pets'")
+    assert ask(team)["outcome"] == "abstain_not_found"
+
+
+def test_an_evaluation_gets_only_what_search_found(as_, stand_in):
+    """What the stand-in opens by itself is for a demo. An evaluation measures the search."""
+    question = "I'm having surgery and will be out for 6 weeks. Is any of that paid?"
+    person = seed.get_employee("test-us")
+    found = {surface: {r.section.ref for r in ask_engine(question, person, surface=surface).retrieved if r.sent_to_model} for surface in ("web", "eval")}
+    assert found["web"] - found["eval"] == {"hr-03#6", "hr-08#1"}
 
 
 def test_the_scripts_of_the_stand_in_hold_no_policy_and_work_in_development_only(monkeypatch):

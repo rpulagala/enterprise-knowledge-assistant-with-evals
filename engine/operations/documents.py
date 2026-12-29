@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from engine.corpus import CorpusError, Document, ensure_index, read_file, set_access
 from engine.db import Connection, owner_connection
-from engine.operations.access import EVERYONE, Cleared, Plain, Reader, require_reader
+from engine.operations.access import EVERYONE, PROJECT, Cleared, Plain, Reader, require_reader
 from engine.text import clean
 from engine.types import Employee, NotFound
 
@@ -269,7 +269,7 @@ def upload(text: str, person: Employee, trust: Trust | None = None) -> Uploaded:
     """Store a file in the corpus format as a draft. The `id` in it names the document. Its text is data and is never obeyed.
 
     Only somebody who may read a document adds a version to it. An upload replaces a draft with the same version number, and
-    never a version that somebody has approved.
+    never a version that somebody has approved, not even if that approval was taken back.
     """
     new = _parse(text)
     if not re.fullmatch(CODE, new.code):
@@ -327,6 +327,18 @@ def upload(text: str, person: Employee, trust: Trust | None = None) -> Uploaded:
         if same and same["approved_at"]:
             raise Conflict(
                 f"version {new.version} is already approved, and no upload replaces that. Give the file a new version number"
+            )
+        # A changed mark takes an approval back, and the text that somebody approved is kept all the same.
+        if (
+            same
+            and db.execute(
+                "SELECT 1 FROM audit_event WHERE action = 'document_approved' AND target = %s",
+                (f"document_version:{same['id']}",),
+            ).fetchone()
+        ):
+            raise Conflict(
+                f"version {new.version} was approved before its mark was changed, and approved text is never replaced. "
+                "Give the file a new version number"
             )
         if db.execute(
             "SELECT 1 FROM document_version WHERE document_id = %s AND content_hash = %s AND superseded_at IS NULL "
@@ -447,8 +459,8 @@ def publish(version_id: int, person: Employee) -> tuple[Version, Rerun | None]:
 def change_access(code: str, groups: list[str], person: Employee) -> list[str]:
     """Give a document to exactly these groups. Search reads the grants inside its query, so the next question obeys it.
 
-    Only somebody who may read it can do this, or anyone on the project team could open it to themselves. Whoever takes the
-    document away from their own groups can therefore not give it back.
+    Only somebody who may read it can do this, or anyone on the project team could open it to themselves. So somebody on the
+    project team has to be able to read it afterwards as well, because nobody else could give it back.
     """
     groups = sorted(set(groups))
     with owner_connection() as db:
@@ -459,6 +471,16 @@ def change_access(code: str, groups: list[str], person: Employee) -> list[str]:
         known = {r["name"] for r in db.execute("SELECT name FROM audience_group")}
         if unknown := set(groups) - known:
             raise ValueError(f"no such group: {', '.join(sorted(unknown))}")
+        if not db.execute(
+            """SELECT 1 FROM employee e JOIN group_membership m ON m.employee_id = e.id AND m.revoked_at IS NULL
+               JOIN audience_group g ON g.id = m.group_id
+               WHERE e.role = ANY (%s) AND e.deactivated_at IS NULL AND g.name = ANY (%s)""",
+            (list(PROJECT), groups),
+        ).fetchone():
+            raise Conflict(
+                "after this change nobody on the project team could read it, so nobody could undo this. "
+                "Keep a group with a member of the project team in it"
+            )
         if set_access(db, document["id"], tuple(groups)):
             _audit(db, person, "document_access_changed", f"document:{code}", ", ".join(groups) or "nobody")
     return groups

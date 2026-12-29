@@ -9,6 +9,7 @@
   },
   "scripts": {
     "demo": "node scripts/start.mjs",
+    "demo:reset": "node scripts/demo-reset.mjs",
     "demo:real": "node scripts/start.mjs --real-model",
     "dev": "node scripts/start.mjs --reload",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",

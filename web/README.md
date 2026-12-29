@@ -17,7 +17,8 @@ The stand-in answers instead of a model, so nothing costs money, and every reply
 Stop everything with Ctrl+C.
 Postgres keeps running, and `db/local.sh stop` in the root of the repository stops it.
 
-The demo has its own database, `knowledge_demo`, which it creates and loads the first time.
+The demo has its own database, `knowledge_demo`, which it creates and fills the first time.
+That takes up to a minute.
 So stand-in answers never stand beside real evaluation results, even if `.env` sets `DATABASE_URL`.
 `npm run demo:real` and `npm run dev` use the database of the project.
 
@@ -33,12 +34,33 @@ A question costs about 1 cent.
 An evaluation run costs about 6 dollars on the dev queries, and it always asks for a ceiling first.
 Questions have no ceiling of their own, so set a credit limit on the OpenRouter key.
 
-The console is empty until the first evaluation run.
-In the stand-in demo, a member of the project team can start one on the Scorecard for nothing.
-Its scores are marked as no result, because no model was used.
+### The sample data
+
+The demo database holds made-up runs, reviews and employee questions, so that no screen is empty.
+**None of it is a result.**
+A test program played the assistant, the judge and the employees, and a line on every screen says so.
+The data comes from `tests/support/seed.py`, like that of the browser tests.
+
+A member of the project team can start one more run on the Scorecard for nothing.
+It has no judge, so it measures no quality.
+
+What you change in the demo stays, also after a restart.
+To begin again with fresh data, stop the demo and run:
+
+```bash
+npm run demo:reset
+```
+
+It drops `knowledge_demo` and makes it again, and refuses to touch any other database.
+Do this before showing the demo on another day too, because the made-up traffic on Monitoring ends on the day it was made.
+
+With real models or with `npm run dev`, the console is empty until the first evaluation run.
+
+### Other ports and databases
 
 To use other ports, set `PORT`, `API_PORT` or `MCP_PORT`.
 To use another database, put `DATABASE_URL=...` in front of the command.
+Only a database whose name begins with `knowledge_demo` gets sample data.
 
 ## A new machine
 

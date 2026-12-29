@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { expect, expectNoSidewaysScroll, GROUPS, signIn, test } from "./support/test";
 
 const SCREENS = GROUPS.flatMap((group) => group.screens.map(([href, name]) => ({ href, name, group: group.name })));
@@ -49,6 +51,7 @@ test("a role sees only its screens, and an address does not open another", async
 test("the development sign-in is marked, and its token stays out of the page", async ({ page }) => {
   await page.goto("/console/queries");
   await expect(page.getByText("Development sign-in. Not for real use.")).toBeVisible();
+  await expect(page.getByRole("note", { name: "Sample data" })).toContainText("Sample data, not results."); // before anybody is signed in
   await page.getByLabel("Act as").selectOption({ label: "Reviewer, scores answers" });
   await page.getByRole("button", { name: "Sign in" }).click();
   const bar = page.getByRole("note", { name: "Development" });
@@ -121,4 +124,32 @@ test("the keyboard reaches the content first and shows where it is", async ({ pa
   const first = page.getByRole("link", { name: "Overview" });
   await expect(first).toBeFocused();
   expect(await first.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+});
+
+test("made-up data says so on every screen, however far one scrolls", async ({ page }) => {
+  await signIn(page);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const { href } of SCREENS) {
+      await page.goto(href);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(page.getByRole("note", { name: "Sample data" }).getByText("Sample data, not results."), href).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
+
+test("a demo is reset only under its own name", async () => {
+  const reset = (address: string) =>
+    spawnSync(process.execPath, [path.resolve(import.meta.dirname, "../scripts/demo-reset.mjs")], { env: { ...process.env, DATABASE_URL: address }, encoding: "utf8" });
+  for (const address of [
+    "postgresql://someone:not-shown@127.0.0.1:1/knowledge",
+    "postgresql://someone:not-shown@127.0.0.1:1/knowledge_demo_2",
+    "postgresql://someone:not-shown@127.0.0.1:1/knowledge_demo?dbname=knowledge",
+    "postgresql://someone:not-shown@db.example.com:1/knowledge_demo",
+  ]) {
+    const { status, stdout, stderr } = reset(address);
+    expect(status, address).toBe(1);
+    expect(stderr).toContain("Nothing was changed.");
+    expect(stdout + stderr).not.toMatch(/Traceback|not-shown/);
+  }
 });

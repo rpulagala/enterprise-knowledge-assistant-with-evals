@@ -88,6 +88,13 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       )}
       <Recorded card={card} project={project} />
       <OpenSafety card={card} />
+      {card.waiting > 0 && (
+        <p className="s" style={{ marginTop: 10 }}>
+          {plural(card.waiting, "answer")} of the calibration sample {card.waiting === 1 ? "is" : "are"} left out of every score on this page, and of what
+          the gate says about them, until people have settled {card.waiting === 1 ? "it" : "them"}. Otherwise the scores would show what the judge decided.{" "}
+          <Link href={`/console/review?run=${run.id}`}>Open the review queue</Link>
+        </p>
+      )}
 
       <section aria-label="Dimensions" className={styles.gap}>
         {card.dimensions.map((dimension) => (
@@ -151,10 +158,10 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         A weak group cannot hide in an average. Red is below the target. A group of fewer than {SMALL} answers is marked, because a single answer
         moves it by several points.
       </p>
-      {card.groups.some((group) => group.waiting > 0) && (
+      {card.sample_not_drawn && (
         <p>
-          Some scores are hidden, because answers of the calibration sample in those groups are not settled yet. Together with the failures that can
-          be seen, a score would say what the judge decided on them. <Link href={`/console/review?run=${run.id}`}>Open the review queue</Link>
+          These scores are hidden until the run is complete. The calibration sample is drawn then, from all of its answers, and a score of a few
+          answers would show what the judge decided on one of them.
         </p>
       )}
       {KINDS.map(([kind, title, names]) => (
@@ -213,7 +220,12 @@ function Recorded({ card, project }: { card: Schema<"Card">; project: boolean })
   const stored = onRecord(run);
   return (
     <div className="row" style={{ marginTop: 14 }}>
-      {stored ? (
+      {run.decision_waits ? (
+        <span className="s">
+          A decision was put on record, {moment(run.decided_at)}. It counts every answer, also those of the calibration sample, so it is shown once
+          people have settled them. The headline above comes from the other answers.
+        </span>
+      ) : stored ? (
         <span className="s">
           {card.needs_deciding ? "An earlier decision" : "Decision on record"}: {stored}, {moment(run.decided_at)}.
           {card.needs_deciding && <b className="bad"> It no longer matches the scores, which now give: {now}. It has to be decided again.</b>}
@@ -226,7 +238,13 @@ function Recorded({ card, project }: { card: Schema<"Card">; project: boolean })
       ) : (
         <span className="s">No decision is on record for this run yet.</span>
       )}
-      {project && card.needs_deciding && <RecordDecision run={run.id} />}
+      {project && card.needs_deciding && <RecordDecision run={run.id} waits={card.waiting > 0} />}
+      {project && card.needs_deciding && card.waiting > 0 && (
+        <span className="s">
+          The decision counts every answer, also those of the calibration sample, so it can differ from the headline. It is shown once people have settled
+          them.
+        </span>
+      )}
     </div>
   );
 }
@@ -270,8 +288,8 @@ function Dimension({ score, run }: { score: Schema<"DimensionScore">; run: Schem
           </>
         )}
         {score.missing > 0 && run.judged && <span className="bad">{plural(score.missing, "answer")} without a score. </span>}
+        {observed == null && run.judged && "Every answer waits for people. "}
         {observed == null && !run.judged && score.dimension in JUDGED && "This needs the AI judge, and none was asked. "}
-        {observed == null && !!score.failed_queries && "The exact checks alone already found failures. "}
         {score.failed_queries ? <Link href={failures}>Open {plural(score.failed_queries, "failed answer")}</Link> : score.failed_queries === 0 && score.observed != null ? "No answer failed." : null}
       </p>
       <p>{score.method}.</p>
@@ -298,7 +316,7 @@ function Groups(props: { title: string; names: Record<string, string>; rows: Sch
                 {row.waiting > 0 && (
                   <>
                     <br />
-                    <small>{plural(row.waiting, "calibration answer")} not settled</small>
+                    <small>{plural(row.waiting, "calibration answer")} left out, not settled</small>
                   </>
                 )}
               </>
@@ -314,7 +332,7 @@ function Groups(props: { title: string; names: Record<string, string>; rows: Sch
               const missed = value != null && value < (goal.get(dimension) ?? 0);
               return (
                 <span className={missed ? "bad" : undefined}>
-                  {value == null && row.waiting > 0 ? <small>Hidden</small> : share(value)}
+                  {share(value)}
                   {missed && <span className="hidden"> below target</span>}
                 </span>
               );

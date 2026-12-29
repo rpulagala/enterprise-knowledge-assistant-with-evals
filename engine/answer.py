@@ -9,7 +9,7 @@ from typing import get_args
 
 import psycopg
 
-from engine import safety
+from engine import safety, standin
 from engine.actions import attach_answer
 from engine.configs import NoRelease, get_config
 from engine.db import Connection, ask_connection
@@ -340,6 +340,18 @@ def _with_notice(answer: Answer, urgent: Urgency | None) -> Answer:
     return answer.model_copy(update={"urgent": kind, "text": f"{safety.notice(kind, answer.country_used)}\n\n{text}"})
 
 
+def _with_opened(retrieved: list[Retrieved], opened: list[Section]) -> list[Retrieved]:
+    """With the sections that the stand-in needs for an example question sent as well. They have no rank from a search."""
+    ids = {section.id for section in opened}
+    found = [r.model_copy(update={"sent_to_model": True}) if r.section.id in ids else r for r in retrieved]
+    new = [section for section in opened if section.id not in {r.section.id for r in retrieved}]
+    return found + [
+        Retrieved(section=section, keyword_rank=None, keyword_score=None, vector_rank=None, vector_score=None,
+                  fused_rank=rank, fused_score=0.0, sent_to_model=True)
+        for rank, section in enumerate(new, len(found) + 1)
+    ]
+
+
 def _answer(question: str, employee: Employee, config: AssistantConfig, surface: Surface, common: dict,
             hurry: bool) -> Answer:
     retrieved: list[Retrieved] = []
@@ -348,6 +360,8 @@ def _answer(question: str, employee: Employee, config: AssistantConfig, surface:
     try:
         with ask_connection() as db:
             retrieved = retrieve(db, question, employee.id, config)
+            if standin.is_on() and surface != "eval":
+                retrieved = _with_opened(retrieved, standin.sections_for(db, question, employee.id))
         retrieved_at = datetime.now(UTC)
         sent = [r.section for r in retrieved if r.sent_to_model]
         messages = build_messages(config.prompt, remove_identifiers(question).text, common["country_used"], sent)

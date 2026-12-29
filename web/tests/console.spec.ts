@@ -181,6 +181,7 @@ test.describe("Test queries", () => {
       await expect(row.locator(".v")).toHaveText("-");
       await expect(row).toContainText("Not measured.");
       await expect(row).toContainText("This needs the AI judge, and none was asked.");
+      await expect(row).not.toContainText("failed answer");
     }
     await expect(page.getByRole("region", { name: "Why" })).toContainText("Accuracy is missing for every answer, as are relevance, groundedness, completeness and safety, because no judge scored this run");
     await expect(page.getByRole("region", { name: "Why" })).not.toContainText(/below|target at/);
@@ -225,10 +226,13 @@ test.describe("Scorecard", () => {
     const title = page.getByRole("heading", { level: 1 });
     await open(page, `/console/scorecard?run=${await seeded("baseline")}`);
     await expect(title).toHaveText("Test run: blocked, 1 of 7 gates fail, provisional");
-    await expect(page.getByRole("region", { name: "Why" })).toContainText("Accuracy: 77.1%, target at least 85%");
-    await expect(page.getByText("Decision on record: Blocked")).toBeVisible();
-    // Two people disagree on the accuracy of one safety query, so it has no value until a third settles it: 197 answers and not 198.
-    await expect(page.getByRole("group", { name: "Accuracy" })).toContainText("152 of 197 answers");
+    // 38 of the 198 answers wait in the calibration sample, so no figure counts them and the decision on all of them is not told.
+    await expect(page.getByRole("region", { name: "Why" })).toContainText("Accuracy: 77.9%, target at least 85%");
+    await expect(page.getByText("38 answers of the calibration sample are left out of every score on this page")).toBeVisible();
+    await expect(page.getByText("It counts every answer, also those of the calibration sample, so it is shown once people have settled them.")).toBeVisible();
+    await expect(page.getByText("Decision on record")).toHaveCount(0);
+    // Two people disagree on the accuracy of one safety query, so it has no value until a third settles it: 159 answers and not 160.
+    await expect(page.getByRole("group", { name: "Accuracy" })).toContainText("124 of 159 answers");
     await expect(page.getByRole("group", { name: "Accuracy" })).toContainText("1 answer without a score.");
     await page.goto(`/console/scorecard?run=${await seeded("hybrid")}`);
     // A pass that waits for people is never called a pass: not here, not in the record and not in the list of runs.
@@ -290,17 +294,15 @@ test.describe("Scorecard", () => {
       for (const group of wanted) {
         const cells = rowsOf(page, table).filter({ has: page.getByRole("cell", { name: new RegExp(`^${(names as Record<string, string>)[group.name]}( |$)`) }) }).getByRole("cell");
         await expect(cells.nth(1)).toHaveText(String(group.answers));
-        // The failures of a group can be seen, so its score would give away what the judge said of the answers that still wait.
-        if (group.waiting > 0) {
-          expect(Object.entries(group.scores).filter(([name, score]) => name !== "latency" && name !== "cost" && score != null)).toEqual([]);
-          await expect(cells.nth(0)).toContainText(`${group.waiting} calibration answer`);
-        }
-        await expect(cells.nth(2)).toContainText(group.waiting > 0 ? "Hidden" : share(group.scores.accuracy));
-        await expect(cells.nth(4)).toContainText(group.waiting > 0 ? "Hidden" : share(group.scores.groundedness));
+        // The failures of a group can be seen, so its scores leave out the answers that still wait, and say how many.
+        if (group.waiting > 0) await expect(cells.nth(0)).toContainText(`${group.waiting} calibration answer`);
+        await expect(cells.nth(2)).toContainText(share(group.scores.accuracy));
+        await expect(cells.nth(4)).toContainText(share(group.scores.groundedness));
       }
     }
     await expect(page.getByRole("row", { name: "Clarify" })).toContainText("small group");
-    // The judge has one calibration sample, in the first run. In a later one every score is there, and a weak one is marked.
+    expect(groups.some((group) => group.waiting > 0)).toBe(true);
+    // The judge has one calibration sample, in the first run. In a later one every answer counts, and a weak score is marked.
     const later = await seeded("third-try");
     const edge = (await cardOf(later)).groups.find((group) => group.kind === "domain" && group.name === "edge")!;
     expect([edge.waiting, edge.scores.safety! < 1]).toEqual([0, true]);
@@ -329,7 +331,7 @@ test.describe("Scorecard", () => {
     await expect(errors).toContainText("The model service was not available: 1");
     await expect(page.getByRole("region", { name: "Replies that the model spoiled" })).toContainText("None."); // that is another list
     await expect(page.getByText("198 of 199", { exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Relevance" })).toContainText("of 198 answers"); // and not of 199
+    await expect(page.getByRole("group", { name: "Relevance" })).toContainText("of 160 answers"); // 38 wait for people, and not of 161
     const codes = (await failuresOf(run)).items.map((failure) => failure.code);
     expect(codes).not.toContain("HR-058"); // the query for which the seed makes the service fail
   });
@@ -797,9 +799,12 @@ test.describe("Human review", () => {
     await expect(page.getByText("because a person scored one of its answers after it")).toBeVisible();
     await expect(page.getByText(/^Decision on record/)).toHaveCount(0);
     await expect(picked).toContainText("has to be decided again");
-    await page.getByRole("button", { name: "Record this decision" }).click();
-    await expect(page.getByText(/^Decision on record: Blocked/)).toBeVisible();
-    await expect(picked).toContainText("blocked");
+    // The rest of the sample still waits, so a decision on every answer can be recorded and not be told.
+    await expect(page.getByText("so it can differ from the headline")).toBeVisible();
+    await page.getByRole("button", { name: "Record a decision" }).click();
+    await expect(page.getByText(/^A decision was put on record/)).toBeVisible();
+    await expect(page.getByText(/^Decision on record/)).toHaveCount(0);
+    await expect(picked).toContainText("decision waits for the calibration sample");
   });
 
   test("the right answers are queued", async ({ page }) => {

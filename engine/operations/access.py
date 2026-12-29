@@ -160,11 +160,21 @@ class Reader:
 
     def __init__(self, db: Connection, viewer: Employee) -> None:
         self._db = db
+        self._viewer = viewer.id
         self.closed = closed_documents(db, viewer.id)
         self._open = {row["code"] for row in db.execute("SELECT code FROM document")} - self.closed
         self._beyond: dict[int, list[dict]] = {}  # by author: when they could read something that the viewer may not
         for period in _periods(db, self.closed):
             self._beyond.setdefault(period["employee_id"], []).append(period)
+        self._once: dict[str, list[dict]] = {}  # by closed document: when it was open to a group that the viewer is in now
+        for grant in db.execute(
+            """SELECT d.code, a.granted_at AS since, a.revoked_at AS until
+               FROM document d JOIN document_access a ON a.document_id = d.id
+               JOIN group_membership m ON m.group_id = a.group_id AND m.revoked_at IS NULL
+               WHERE d.code = ANY (%s) AND m.employee_id = %s""",
+            (list(self.closed), viewer.id),
+        ):
+            self._once.setdefault(grant["code"], []).append(grant)
 
     def may_read(self, ref: str) -> bool:
         """ref is the code of a document, or of a section such as hr-01#3."""
@@ -174,10 +184,17 @@ class Reader:
         return all(self.may_read(ref) for ref in refs)
 
     def may_see_text_of(self, author: int | None, at: datetime | None) -> bool:
-        """Whether the viewer may read every document that this person could read at that time."""
+        """Whether the viewer wrote it, or the groups of the viewer can read, or could read at that time, every document that
+        its author could read then. Closing a document later therefore hides nothing that its readers could see anyway."""
         if author is None or at is None:
             return False
-        return not any(_during(period, at) for period in self._beyond.get(author, ()))
+        if author == self._viewer:
+            return True
+        return all(
+            any(_during(grant, at) for grant in self._once.get(period["code"], ()))
+            for period in self._beyond.get(author, ())
+            if _during(period, at)
+        )
 
     @overload
     def show(self, text: str, allowed: bool) -> Cleared: ...
@@ -203,16 +220,26 @@ class Reader:
         return {row["id"] for row in rows}
 
 
-def reading_rights(db: Connection) -> Callable[[int, datetime], frozenset[str]]:
-    """For an author and a time: the documents not open to every employee that they could read. Two texts with the same
-    answer are hidden from the same people, so only those may stand under one heading."""
-    restricted = db.execute(
-        """SELECT d.code FROM document d WHERE NOT EXISTS (
-             SELECT 1 FROM document_access a JOIN audience_group g ON g.id = a.group_id
-             WHERE a.document_id = d.id AND a.revoked_at IS NULL AND g.name = %s)""",
-        (EVERYONE,),
-    )
+def reading_rights(db: Connection) -> Callable[[int, datetime], frozenset[tuple[str, frozenset[str]]]]:
+    """For an author and a time: the documents that they could read and that were not open to every employee then, each with
+    the groups that could read it then. Two texts with the same answer are hidden from the same people, whatever happens to
+    the access later, so only those may stand under one heading."""
+    grants: dict[str, list[dict]] = {}
+    for row in db.execute(
+        """SELECT d.code, g.name, a.granted_at AS since, a.revoked_at AS until
+           FROM document d JOIN document_access a ON a.document_id = d.id JOIN audience_group g ON g.id = a.group_id"""
+    ):
+        grants.setdefault(row["code"], []).append(row)
     by_author: dict[int, list[dict]] = {}
-    for period in _periods(db, [row["code"] for row in restricted]):
+    for period in _periods(db, [code for code, given in grants.items() if any(g["name"] != EVERYONE for g in given)]):
         by_author.setdefault(period["employee_id"], []).append(period)
-    return lambda author, at: frozenset(p["code"] for p in by_author.get(author, ()) if _during(p, at))
+
+    def rights(author: int, at: datetime) -> frozenset[tuple[str, frozenset[str]]]:
+        found = {
+            p["code"]: frozenset(g["name"] for g in grants[p["code"]] if _during(g, at))
+            for p in by_author.get(author, ())
+            if _during(p, at)
+        }
+        return frozenset((code, groups) for code, groups in found.items() if EVERYONE not in groups)
+
+    return rights

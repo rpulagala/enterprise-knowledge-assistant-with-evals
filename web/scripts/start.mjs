@@ -1,7 +1,7 @@
 /** Starts everything on this computer, with the development sign-in: Postgres, the database with the policies, the API, the web
  *  app and the Claude Code server. It stops all of them together, except Postgres.
  *
- *    npm run demo        the stand-in answers, so nothing costs money. Uses its own database, knowledge_demo
+ *    npm run demo        the stand-in answers, so nothing costs money. Uses its own database, knowledge_demo, with sample data
  *    npm run demo:real   real models, with the keys in .env. Says what it costs and waits for a yes
  *    npm run dev         the stand-in answers, and the API restarts when its code changes
  *
@@ -11,17 +11,18 @@ import { spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { DEMO_DATABASE } from "./demo-database.mjs";
 import { PYTHON, ROOT, WEB } from "./python.mjs";
 
 const real = process.argv.includes("--real-model");
 const reload = process.argv.includes("--reload") ? ["--reload", "--reload-dir", "api", "--reload-dir", "engine"] : [];
 const demo = !real && !reload.length;
-const DEMO_DATABASE = "postgresql://postgres@127.0.0.1:54329/knowledge_demo"; // on the server that db/local.sh makes
 const { PORT = "3000", API_PORT = "8000", MCP_PORT = "8010" } = process.env;
 const env = {
   ...process.env,
   NEXT_TELEMETRY_DISABLED: "1",
   ASSISTANT_API_URL: `http://127.0.0.1:${API_PORT}`,
+  FERNHOLLOW_MCP_URL: `http://127.0.0.1:${MCP_PORT}/mcp`, // the Claude Code screen says that this server runs
   ASSISTANT_ENV: "development",
   ASSISTANT_DEV_SIGN_IN: "1",
   ASSISTANT_STAND_IN: real ? "0" : "1",
@@ -94,6 +95,7 @@ except psycopg.OperationalError:
 `;
 console.log("Preparing the database");
 if (!run(PYTHON, ["-c", FIND_DATABASE])) process.exit(1);
+if (demo && !run(PYTHON, ["web/scripts/demo_data.py", "prepare"])) fail("The sample data could not be made.");
 if (!run(PYTHON, ["-m", "db.migrate"]) || !run(PYTHON, ["-m", "engine", "load"])) fail("The database could not be prepared.");
 
 // Each in its own process group, because next and the reloader start processes of their own.
@@ -126,7 +128,7 @@ if (!stopping) {
   console.log(`
   Web app       http://127.0.0.1:${PORT}
   Claude Code   http://127.0.0.1:${MCP_PORT}/mcp, see mcp_server/README.md
-  Database      ${env.DATABASE_URL === DEMO_DATABASE ? "knowledge_demo, only for this demo" : "the one of the project, or the one in DATABASE_URL"}
+  Database      ${env.DATABASE_URL === DEMO_DATABASE ? "knowledge_demo, only for this demo. Its scores and its traffic are made up" : "the one of the project, or the one in DATABASE_URL"}
   Models        ${real ? "REAL. EVERY QUESTION COSTS MONEY" : "none, the stand-in answers"}
   Stop with Ctrl+C
 `);

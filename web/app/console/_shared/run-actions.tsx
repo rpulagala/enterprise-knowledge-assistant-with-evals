@@ -168,7 +168,7 @@ export function FollowRun() {
 }
 
 /** Stores the decision that the scorecard shows, so that it stays on record if the scores change later. */
-export function RecordDecision({ run }: { run: number }) {
+export function RecordDecision({ run, waits }: { run: number; waits: boolean }) {
   const router = useRouter();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -186,7 +186,7 @@ export function RecordDecision({ run }: { run: number }) {
   return (
     <>
       <button type="button" onClick={record} disabled={busy}>
-        Record this decision
+        {waits ? "Record a decision" : "Record this decision"}
       </button>
       {problem && (
         <span className="bad" role="alert">

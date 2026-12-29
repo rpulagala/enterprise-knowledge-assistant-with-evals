@@ -18,7 +18,7 @@ import { ResponseTime } from "./response-time";
 
 const SHOWN = 10;
 
-export function MonitoringView({ initial, mayChange }: { initial: Loaded; mayChange: boolean }) {
+export function MonitoringView({ initial, mayChange, sample }: { initial: Loaded; mayChange: boolean; sample: boolean }) {
   const [loaded, setLoaded] = useState(initial);
   const [wanted, setWanted] = useState(initial.use.days);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,11 @@ export function MonitoringView({ initial, mayChange }: { initial: Loaded; mayCha
   }
 
   return (
-    <Screen title="Monitoring" intro="What real use says after launch, and what it feeds back into the test set.">
+    <Screen
+      title="Monitoring"
+      intro="What real use says after launch, and what it feeds back into the test set."
+      label={sample ? "Not a result: a test program made up this traffic. No employee asked these questions." : undefined}
+    >
       <div className="filters">
         <select aria-label="Period" value={wanted} disabled={busy} onChange={(event) => void load(periodFrom(event.target.value))}>
           {PERIODS.map(([days, name]) => (

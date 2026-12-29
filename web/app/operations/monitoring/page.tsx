@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { api, call } from "@/lib/api/server";
 import { openScreen } from "@/lib/open-screen";
+import { getStatus } from "@/lib/session";
 import { MonitoringView } from "./monitoring-view";
 import { type Loaded, periodFrom } from "./period";
 
@@ -18,5 +19,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     call(client.GET("/evaluation/review/live")),
   ]);
   const initial: Loaded = { use, alerts, gaps, review, at: new Date().toISOString() };
-  return <MonitoringView initial={initial} mayChange={viewer.role === "project_team"} />;
+  return <MonitoringView initial={initial} mayChange={viewer.role === "project_team"} sample={!!(await getStatus())?.sample_data} />;
 }

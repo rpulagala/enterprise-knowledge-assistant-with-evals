@@ -69,10 +69,12 @@ Two jobs need a person: scoring 50 answers to calibrate the judge, and checking 
 - The first dev run stopped at 150 of 199 answers, because the OpenRouter account ran out of credit. Its scores are partial and provisional, see `docs/experiments.md`.
 - The judge's rubric stays unchanged until the baseline and the vector search version have both been scored, so the two can be compared. The judge cannot see document titles, which affects one known answer.
 - Text written by people is hidden by who wrote it and what they could read, never by searching it for restricted figures. See `docs/data-model.md`.
-- Scores for a group are hidden while a calibration answer in it is unsettled, because a verdict could be worked out by subtraction. Overall scores stay visible.
+- The console leaves unsettled calibration answers out of every score it shows, overall and by group, and says how many. Otherwise a verdict could be worked out by subtraction.
 - HR-046 forbids the text "3 days", so a correct remark about working from home counts as a leak. Its wording changes only after the baseline and the vector version are compared, because a new dataset version cannot be compared with an old run.
 - The project team or a reviewer may approve a document version, but never the person who uploaded it. Only the project team publishes or changes access.
 - Nobody reads the failures of a run before its calibration sample is settled, if they will score that sample.
+- The `project_team` group exists so that a restricted document always keeps somebody on the project team who can undo it. A change that leaves nobody is refused.
+- The free demo starts with labelled sample data in its own database. `npm run demo:reset` rebuilds it.
 - A lead agent owns this file, the data model and the wireframe, and answers the owner. Separate agents build, and different agents test.
 - Build the proof of concept first, then the enterprise proof.
 - Use OpenRouter so a client can choose any vendor's model. The Claude API is the fallback and the comparison for response time.

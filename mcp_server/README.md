@@ -5,7 +5,8 @@ It calls the same engine as the web app, so the outcome and the sources are the 
 
 ## Start it
 
-Run this in the root of the repository.
+`npm run demo` in `web/` starts this server together with the web app, so then there is nothing to do here.
+To start it alone, run this in the root of the repository.
 It listens only on this computer, at `http://127.0.0.1:8010/mcp`.
 
 ```bash

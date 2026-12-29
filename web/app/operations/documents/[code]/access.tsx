@@ -54,8 +54,13 @@ export function Access({ code, groups, all, mayChange }: { code: string; groups:
           </label>
         ))}
       </fieldset>
-      {!chosen.length && <p className="bad">With no group, nobody can read it and no answer uses it.</p>}
-      {saved.some((group) => !chosen.includes(group)) && <p>If this takes the document away from your own groups, you cannot give it back.</p>}
+      {!chosen.length && <p className="bad">With no group, nobody could read it, so this cannot be saved.</p>}
+      {saved.some((group) => !chosen.includes(group)) && (
+        <p>
+          If this takes the document away from your own groups, only a colleague on the project team who may still read it can give it back. Without
+          one, the change is refused.
+        </p>
+      )}
       {problem && (
         <p className="bad" role="alert">
           {problem}

@@ -103,4 +103,4 @@ export const FEEDBACK_REASONS: Record<Reason, string> = {
 };
 export const feedbackReason = (reason: string | null) => FEEDBACK_REASONS[(reason ?? "skipped") as Reason] ?? reason;
 export const COUNTRIES: Record<string, string> = { US: "United States", IN: "India" };
-export const GROUP_NAMES: Record<string, string> = { all_employees: "All employees", hr_partners: "HR partners" };
+export const GROUP_NAMES: Record<string, string> = { all_employees: "All employees", hr_partners: "HR partners", project_team: "Project team" };

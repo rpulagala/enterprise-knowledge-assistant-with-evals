@@ -48,7 +48,7 @@ test("the examples of the wireframe bring every kind of reply", async ({ page })
   const examples: [string, string, RegExp | null][] = [
     ["3 days in office?", "Answer", /^Hybrid and Remote Work Policy, /],
     ["Lost phone", "Answer", /^Laptops, Phones and Equipment, |^Passwords and Multi-Factor Authentication, /],
-    ["Surgery leave", "Not found", null], // search does not find the section on disability pay
+    ["Surgery leave", "Answer", /^Benefits Overview, Life and disability cover$/], // the stand-in opens it, search does not find it
     ["L5 salary band", "Decline: restricted", null],
     ["Pet insurance", "Not found", null],
     ["Vague question", "Clarify", null],

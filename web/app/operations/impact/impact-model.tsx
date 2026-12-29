@@ -14,7 +14,7 @@ const PILOT = [
   { measure: "Repeat use", target: "50% return the next week", how: "Weekly returning users" },
 ];
 
-export function ImpactModel() {
+export function ImpactModel({ sample }: { sample: boolean }) {
   const [typed, setTyped] = useState(START);
   const result = calculate(typed);
   const change = (key: Key, value: string) => setTyped((before) => ({ ...before, [key]: value }));
@@ -85,7 +85,7 @@ export function ImpactModel() {
         </section>
       </div>
       <h2>What live use really costs</h2>
-      <Measured assumed={typed.cents} onUse={(cents) => change("cents", cents)} />
+      <Measured assumed={typed.cents} sample={sample} onUse={(cents) => change("cents", cents)} />
       <h2>How it is proven in a pilot</h2>
       <DataTable
         caption="Pilot measures"

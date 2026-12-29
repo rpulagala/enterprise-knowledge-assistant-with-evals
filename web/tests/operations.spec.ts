@@ -399,8 +399,8 @@ test("a new version replaces the old one in answers", async ({ page, browser, ex
   });
 });
 
-test("changing access changes search at once", async ({ page, browser }) => {
-  // A document of its own: closing one hides from staff all that was written while it was open to its author.
+test("changing access changes search at once", async ({ page, browser, expectedErrors }) => {
+  expectedErrors.push(/status of 409/);
   const question = "Who polishes the brass telescope in the courtyard?";
   await signIn(page);
   await page.goto("/operations/documents");
@@ -408,28 +408,28 @@ test("changing access changes search at once", async ({ page, browser }) => {
   await approveAndPublish(page, "1.0");
   await person(browser, "test-us", async ({ ask }) => {
     expect((await ask(question)).citations[0]?.ref).toBe("zz-telescope#1");
-    const [everyone, partners] = [page.getByLabel("All employees"), page.getByLabel("HR partners")];
+    const [everyone, partners, team] = [page.getByLabel("All employees"), page.getByLabel("HR partners"), page.getByLabel("Project team")];
     const save = page.getByRole("button", { name: "Save access" });
     await expect(save).toBeDisabled();
     await everyone.uncheck();
-    await expect(page.getByText("With no group, nobody can read it")).toBeVisible();
-    await expect(page.getByText("If this takes the document away from your own groups, you cannot give it back.")).toBeVisible();
+    await expect(page.getByText("With no group, nobody could read it, so this cannot be saved.")).toBeVisible();
+    await expect(page.getByText("only a colleague on the project team who may still read it can give it back")).toBeVisible();
+    // Nobody on the project team is an HR partner, so nobody could undo this.
     await partners.check();
     await save.click();
-    await expect(save).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: "nobody on the project team could read it, so nobody could undo this" })).toBeVisible();
+    expect((await ask(question)).citations[0]?.ref).toBe("zz-telescope#1");
+    await team.check();
+    await save.click();
+    await expect(page.getByText("Saved. The next question already follows it.")).toBeVisible();
     const closed = await ask(question);
     expect(closed.citations.map((citation) => citation.ref).filter((ref) => ref.startsWith("zz-telescope"))).toEqual([]);
     expect(closed.text).not.toContain("Facilities polishes");
     await person(browser, "test-hr-partner", async (partner) => expect((await partner.ask(question)).citations[0]?.ref).toBe("zz-telescope#1"));
-    // The project team lost the right too, so the screen hides the document from now on, and with it every change.
-    await expect(page.getByText("its title, owner, versions and text are hidden here as well")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save access" })).toHaveCount(0);
-    const refused = await page.request.put("/api/operations/documents/zz-telescope/access", {
-      data: { groups: ["all_employees"] },
-      headers: { origin: process.env.E2E_WEB_URL!, "x-requested-with": "fernhollow" },
-    });
-    expect(refused.status()).toBe(403);
-    expect((await ask(question)).citations.map((citation) => citation.ref).filter((ref) => ref.startsWith("zz-telescope"))).toEqual([]);
+    await everyone.check(); // and the project team can undo it
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect.poll(async () => (await ask(question)).citations[0]?.ref).toBe("zz-telescope#1");
   });
 });
 

@@ -45,6 +45,7 @@ from engine import (
     safety,
 )
 from engine.answer import MAX_QUESTION
+from engine.db import ask_connection
 from engine.operations.alerts import check_alerts
 from engine.settings import env
 from engine.standin import enable_if_requested
@@ -91,6 +92,7 @@ class SafetyNotice(BaseModel):
 class Status(BaseModel):
     development_sign_in: bool
     stand_in: bool  # no real model answers, so nothing on any screen says anything about quality
+    sample_data: bool  # a test program made up scores or employee questions in this database. Say so on every screen
 
 
 class FeedbackBody(Body):
@@ -157,6 +159,20 @@ async def _watch(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
 
 
+def _has_sample_data(app: FastAPI) -> bool:
+    """Asked once, because the data is made before the API starts. Without a database there is nothing to label."""
+    if getattr(app.state, "sample_data", None) is None:
+        try:
+            with ask_connection() as db:
+                app.state.sample_data = db.execute(
+                    "SELECT EXISTS (SELECT 1 FROM answer "
+                    "WHERE model_served IN ('synthetic-traffic', 'scripted-assistant')) AS found"
+                ).fetchone()["found"]
+        except (psycopg.Error, PoolTimeout):
+            return False
+    return app.state.sample_data
+
+
 def create_app() -> FastAPI:
     development = development_sign_in_enabled()
     app = FastAPI(
@@ -187,7 +203,7 @@ def create_app() -> FastAPI:
 
     @app.get("/status")
     def status() -> Status:
-        return Status(development_sign_in=development, stand_in=stand_in)
+        return Status(development_sign_in=development, stand_in=stand_in, sample_data=_has_sample_data(app))
 
     @app.post("/safety-notice", openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
         "schema": {"type": "object", "required": ["question"], "properties": {

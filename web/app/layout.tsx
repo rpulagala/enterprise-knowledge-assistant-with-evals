@@ -41,6 +41,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 )}
               </div>
             )}
+            {status?.sample_data && (
+              <div className="made-up" role="note" aria-label="Sample data">
+                <strong>Sample data, not results.</strong> <span>A test program made up the runs, reviews and employee questions on these screens.</span>
+              </div>
+            )}
             <main id="content" tabIndex={-1}>
               {children}
             </main>

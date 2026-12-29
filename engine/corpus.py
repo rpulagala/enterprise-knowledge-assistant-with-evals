@@ -1,5 +1,9 @@
 """Load policies, the test people and the test queries into Postgres. Running it again changes nothing.
 
+The files fill an empty database, and after that the database is the record (docs/data-model.md, "Files and the database").
+A load never changes a document that a person has changed in the app. The audit log tells the two apart, because every
+change in the app writes an event with the employee who made it. What a load itself changes is written there too, without one.
+
 Policy files are one source. A connector for another source builds the same Document objects and calls
 sync_documents(), so versions, access and search indexing behave the same wherever a policy comes from.
 """
@@ -34,7 +38,7 @@ TEST_PEOPLE = [
     ("test-unspecified", None, "employee", ["all_employees"]),
     ("test-hr-partner", "US", "employee", ["all_employees", "hr_partners"]),
     ("test-reviewer", "US", "reviewer", ["all_employees"]),
-    ("test-project-team", "US", "project_team", ["all_employees"]),
+    ("test-project-team", "US", "project_team", ["all_employees", "project_team"]),
 ]
 
 
@@ -78,11 +82,13 @@ def read_file(path: Path) -> Document:
     )
     if not sections:
         raise CorpusError(f"{path.name}: no numbered sections")
+    if not (version := meta["version"].strip()):
+        raise CorpusError(f"{path.name}: the version is empty")
     # hr-04-v1 is superseded by hr-04, so it is an older version of the document hr-04, not a document of its own.
     code = meta.get("superseded_by", meta["id"])
     return Document(
         external_id=code, code=code, title=meta["title"], domain=meta["domain"], owner=meta["owner"],
-        version=meta["version"], trust=meta.get("trust", "internal"), effective=date.fromisoformat(meta["effective"]),
+        version=version, trust=meta.get("trust", "internal"), effective=date.fromisoformat(meta["effective"]),
         superseded=meta["status"] == "superseded", groups=tuple(meta["audience"].split(",")), sections=sections,
     )
 
@@ -101,40 +107,73 @@ def sync_documents(db: Connection, kind: str, location: str, documents: list[Doc
         (source, len(documents)),
     ).fetchone()["id"]
     # Older versions first, so that the current one replaces them.
-    changed = sum(_sync_one(db, source, d) for d in sorted(documents, key=lambda d: (d.code, not d.superseded)))
-    changed += db.execute(
-        "UPDATE document SET deleted_at = now() WHERE source_id = %s AND deleted_at IS NULL AND NOT external_id = ANY (%s)",
+    changed, done = 0, {}
+    for d in sorted(documents, key=lambda d: (d.code, not d.superseded)):
+        if changes := _sync_one(db, source, d):
+            changed += 1
+            done.setdefault(d.code, []).extend(changes)
+    gone = db.execute(
+        f"SELECT id, code FROM document d WHERE source_id = %s AND deleted_at IS NULL AND NOT external_id = ANY (%s) "  # noqa: S608
+        f"AND NOT {_TOUCHED} ORDER BY id FOR UPDATE",
         (source, [d.external_id for d in documents]),
-    ).rowcount
+    ).fetchall()
+    for row in gone:
+        db.execute("UPDATE document SET deleted_at = now() WHERE id = %s", (row["id"],))
+        changed += 1
+        done.setdefault(row["code"], []).append("removed, because its file is gone")
+    for code, changes in done.items():
+        db.execute(
+            "INSERT INTO audit_event (action, target, outcome, reason) VALUES ('document_loaded', %s, 'done', %s)",
+            (f"document:{code}", ", ".join(changes)),
+        )
     db.execute(
         "UPDATE sync_run SET items_changed = %s, completed_at = clock_timestamp() WHERE id = %s", (changed, run)
     )
     return {"seen": len(documents), "changed": changed}
 
 
-def _sync_one(db: Connection, source: int, d: Document) -> bool:
-    row = db.execute(
-        "SELECT * FROM document WHERE source_id = %s AND external_id = %s", (source, d.external_id)
-    ).fetchone()
-    changed = False
+# Whether a person has changed this document in the app: its access, or a version that they uploaded, approved, marked or
+# published. engine/operations/documents.py writes one of these events for each of those.
+_TOUCHED = """EXISTS (
+  SELECT 1 FROM audit_event e WHERE e.employee_id IS NOT NULL AND starts_with(e.action, 'document_')
+    AND (e.target = 'document:' || d.code
+         OR e.target IN (SELECT 'document_version:' || v.id FROM document_version v WHERE v.document_id = d.id)))"""
+
+
+def _sync_one(db: Connection, source: int, d: Document) -> list[str]:
+    """What was changed, in words. Nothing is, if people have changed this document or it came from another source."""
+    row = db.execute("SELECT * FROM document WHERE code = %s FOR UPDATE", (d.code,)).fetchone()
+    if row and (
+        row["source_id"] != source
+        or db.execute(f"SELECT {_TOUCHED} AS touched FROM document d WHERE id = %s", (row["id"],)).fetchone()["touched"]  # noqa: S608
+    ):
+        return []
+    changes = []
     if row is None:
         row = db.execute(
             "INSERT INTO document (source_id, external_id, code, title, domain, owner) "
             "VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
             (source, d.external_id, d.code, d.title, d.domain, d.owner),
         ).fetchone()
-        changed = True
+        changes.append("added")
     document = row["id"]
+    if version := _add_version(db, document, d):
+        changes.append(version)
     # The current version decides the title, the owner and who has access. Access belongs to the document.
     if not d.superseded:
-        changed |= db.execute(
+        if db.execute(
             """UPDATE document SET title = %(title)s, domain = %(domain)s, owner = %(owner)s, deleted_at = NULL
                WHERE id = %(id)s
                  AND (title, domain, owner, deleted_at IS NULL) IS DISTINCT FROM (%(title)s, %(domain)s, %(owner)s, true)""",
             {"id": document, "title": d.title, "domain": d.domain, "owner": d.owner},
-        ).rowcount > 0
-        changed |= set_access(db, document, d.groups)
+        ).rowcount:
+            changes.append("title, domain and owner set as in the file")
+        if set_access(db, document, d.groups):
+            changes.append(f"access: {' and '.join(d.groups)}")
+    return changes
 
+
+def _add_version(db: Connection, document: int, d: Document) -> str | None:
     stored = db.execute(
         "SELECT * FROM document_version WHERE document_id = %s AND version = %s", (document, d.version)
     ).fetchone()
@@ -143,10 +182,10 @@ def _sync_one(db: Connection, source: int, d: Document) -> bool:
             raise CorpusError(f"{d.code} version {d.version} was edited after it was published. Give it a new version")
         if d.superseded and stored["superseded_at"] is None:
             db.execute("UPDATE document_version SET superseded_at = now() WHERE id = %s", (stored["id"],))
-            changed = True
-        elif not d.superseded and stored["superseded_at"] is not None:
+            return f"version {d.version} superseded"
+        if not d.superseded and stored["superseded_at"] is not None:
             raise CorpusError(f"{d.code} version {d.version} was superseded. Publish it again under a new version")
-        return changed
+        return None
 
     version = db.execute(
         """INSERT INTO document_version (document_id, version, title, trust, content_hash, effective_date)
@@ -169,7 +208,7 @@ def _sync_one(db: Connection, source: int, d: Document) -> bool:
         "superseded_at = CASE WHEN %s THEN now() END WHERE id = %s",
         (d.superseded, version),
     )
-    return True
+    return f"version {d.version} {'stored as superseded' if d.superseded else 'published'}"
 
 
 def _group(db: Connection, name: str) -> int:

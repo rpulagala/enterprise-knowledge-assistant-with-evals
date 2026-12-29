@@ -1,4 +1,6 @@
 /** The commands of mcp_server/README.md. Change both together. They run in the root of the repository. */
+/** Where the server listens unless --port says otherwise. */
+export const DEFAULT_URL = "http://127.0.0.1:8010/mcp";
 export const COMMANDS = {
   start: "ASSISTANT_ENV=development ASSISTANT_DEV_SIGN_IN=1 ASSISTANT_STAND_IN=1 python -m mcp_server",
   plugin: "FERNHOLLOW_TEST_PERSON=test-project-team claude --plugin-dir mcp_server/plugin",

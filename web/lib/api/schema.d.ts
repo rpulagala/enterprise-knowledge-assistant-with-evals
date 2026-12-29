@@ -1279,9 +1279,17 @@ export interface components {
             /** Readable */
             readable: boolean;
         };
-        /** Card */
+        /**
+         * Card
+         * @description While answers of the calibration sample wait for people, everything here that a verdict has a part in comes from the
+         *     other answers: the scores, and what the gate says of those. The stored decision of the gate counts every answer.
+         */
         Card: {
             run: components["schemas"]["RunRow"];
+            /** Waiting */
+            waiting: number;
+            /** Sample Not Drawn */
+            sample_not_drawn: boolean;
             /** Headline */
             headline: string;
             /**
@@ -1725,6 +1733,8 @@ export interface components {
             hidden_until_reviewed: number;
             /** Hidden Calibration */
             hidden_calibration: number;
+            /** Sample Not Drawn */
+            sample_not_drawn: boolean;
             /** Items */
             items: components["schemas"]["FailureRow"][];
         };
@@ -2386,6 +2396,8 @@ export interface components {
             judged: boolean;
             /** Decision */
             decision: ("pass" | "blocked" | "incomplete") | null;
+            /** Decision Waits */
+            decision_waits: boolean;
             /** Decided At */
             decided_at: string | null;
             /** Provisional */
@@ -2442,6 +2454,8 @@ export interface components {
             judged: boolean;
             /** Decision */
             decision: ("pass" | "blocked" | "incomplete") | null;
+            /** Decision Waits */
+            decision_waits: boolean;
             /** Decided At */
             decided_at: string | null;
             /** Provisional */
@@ -2650,6 +2664,8 @@ export interface components {
             development_sign_in: boolean;
             /** Stand In */
             stand_in: boolean;
+            /** Sample Data */
+            sample_data: boolean;
         };
         /**
          * SubmittedReview
@@ -2869,6 +2885,8 @@ export interface components {
             gate_verdict: ("pass" | "provisional pass" | "blocked" | "no decision" | "not a result") | null;
             /** Judged */
             judged: boolean | null;
+            /** Waiting */
+            waiting: number;
         };
         /**
          * VersionSettings
@@ -2920,6 +2938,8 @@ export interface components {
             gate_verdict: ("pass" | "provisional pass" | "blocked" | "no decision" | "not a result") | null;
             /** Judged */
             judged: boolean | null;
+            /** Waiting */
+            waiting: number;
             /** Prompt */
             prompt: string;
             /** Prompt Hash */

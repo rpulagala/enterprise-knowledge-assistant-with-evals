@@ -140,11 +140,18 @@ Questions, notes, drafts and answers can repeat something from a restricted docu
 Looking for restricted words or figures in them does not work, because a figure can be written in many ways, and hiding a correct guess confirms it.
 The rule is therefore about access and never about content:
 
-- Text a person wrote is hidden whole from anyone who may not read every document its author could read at the time.
+- People can always read what they wrote themselves.
+- Other people's text is hidden whole when its author could read a document at the time that the reader's groups could not read then and cannot read now.
+  Restricting a document later therefore does not hide older text, because its readers could already see that document.
 - An answer is hidden whole from anyone who may not read every section that was sent to the model for it, and the question it answers follows the first rule.
 - Text made from other text, such as a drafted request or a new test query, keeps the strictest limit of what it was made from.
 - When the author or source is not known, the text is hidden.
 - The notice that something is hidden says why, and is the same whatever the text holds.
+
+## Files and the database
+
+The files in `corpus/` fill an empty database.
+After that the database is the record: loading again adds documents that are missing, and never changes the access, versions or state of a document that people have changed in the app.
 
 ## What the repository holds today
 

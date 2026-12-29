@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Empty, ErrorState, Loading } from "@/components/states";
+import { SampleLabel } from "@/components/tag";
 import { api, call, messageOf } from "@/lib/api/browser";
 import type { Schema } from "@/lib/api/types";
 import { count, dayUtc, dollars, plural } from "@/lib/format";
 import styles from "./impact.module.css";
 
 /** Measured figures. Each label says so, and none is the label of a modelled figure. Without live use there are none. */
-export function Measured({ assumed, onUse }: { assumed: string; onUse: (cents: string) => void }) {
+export function Measured({ assumed, sample, onUse }: { assumed: string; sample: boolean; onUse: (cents: string) => void }) {
   const [cost, setCost] = useState<Schema<"RunningCost"> | null>(null);
   const [problem, setProblem] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -47,6 +48,7 @@ export function Measured({ assumed, onUse }: { assumed: string; onUse: (cents: s
   const cents = each == null ? null : String(Number((each * 100).toFixed(3)));
   return (
     <section className={`box quiet ${styles.measured}`} aria-label="Measured cost">
+      {sample && <SampleLabel>Not a result: a test program made up this traffic</SampleLabel>}
       <p>
         From {plural(cost.questions, "question")} that employees asked since {dayUtc(cost.first_answer_at)}, looking back {cost.days} days.
       </p>

@@ -86,7 +86,16 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           options={[{ value: "", label: "Any dimension" }, ...Object.entries(JUDGED).map(([value, label]) => ({ value, label }))]}
         />
       </div>
-      {found.hidden_until_reviewed > 0 && (
+      {found.sample_not_drawn && (
+        <div className="box" role="note" style={{ marginBottom: 18 }}>
+          <p>
+            <b>The failures of this run are not listed yet.</b> The run has not finished, and people have not calibrated the judge. When it is complete, a
+            sample of its answers is drawn for that, and whoever scores the sample must not know what the judge decided. Any answer can still be in it.{" "}
+            <Link href={`/console/scorecard?run=${run.id}`}>Open the scorecard of this run</Link>
+          </p>
+        </div>
+      )}
+      {found.hidden_until_reviewed > 0 && !found.sample_not_drawn && (
         <div className="box" role="note" style={{ marginBottom: 18 }}>
           <p>
             <b>{plural(found.hidden_until_reviewed, "answer is", "answers are")} left out here.</b> {found.hidden_until_reviewed === 1 ? "It still waits" : "They still wait"} for
@@ -98,13 +107,13 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           </p>
         </div>
       )}
-      <CauseFilter value={wanted ?? ""} total={total} causes={found.causes} />
+      {!found.sample_not_drawn && <CauseFilter value={wanted ?? ""} total={total} causes={found.causes} />}
       {params.code && (
         <p>
           Only {params.code}. <Link href={address(PATH, params, { code: null, open: null })}>Show every failure</Link>
         </p>
       )}
-      {!open ? (
+      {found.sample_not_drawn ? null : !open ? (
         <div className={styles.gap}>
           <Empty title={found.all === 0 && !found.hidden_until_reviewed ? "No query failed in this run" : "No failure to show with these filters"}>
             {found.all === 0 && !found.hidden_until_reviewed

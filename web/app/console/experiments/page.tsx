@@ -128,6 +128,11 @@ function Versions({ versions, params }: { versions: Version[]; params: Params })
                     </small>
                   </div>
                 )}
+                {version.waiting > 0 && (
+                  <div>
+                    <small>{plural(version.waiting, "answer")} of the calibration sample left out until settled</small>
+                  </div>
+                )}
                 {version.failed_gates.length > 0 && (
                   <small>Misses the target for {version.failed_gates.map((name) => (DIMENSIONS[name] ?? name).toLowerCase()).join(", ")}</small>
                 )}
