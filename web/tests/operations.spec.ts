@@ -169,14 +169,17 @@ test("plan shows every phase and its state", async ({ page }) => {
   await page.goto("/plan");
   const phases = page.getByRole("list", { name: "Phases" }).getByRole("listitem");
   await expect(phases).toHaveCount(8);
-  const states = ["Built", "Built", "Built", "In progress", "Built", "Not started", "Not started", "Not started"];
+  const states = ["Built", "Built", "Built", "In progress", "Built", "In progress", "Not started", "Not started"];
   for (const [number, state] of states.entries()) {
     await expect(phases.nth(number).locator(".num")).toHaveText(String(number));
     await expect(phases.nth(number).locator(".tag")).toHaveText(state);
     await expect(phases.nth(number)).toContainText("Finished when: ");
   }
-  await expect(page.getByText("A first evaluation run stopped at 150 of 199 dev queries.")).toContainText("partial and provisional");
-  await expect(page.locator("main")).not.toContainText(/No answer quality|\d\.\d%/); // the truth, and no score on this page
+  await expect(phases.nth(3)).toContainText("provisional until people have checked the AI judge");
+  await expect(phases.nth(3)).toContainText("No version meets every target yet");
+  await expect(phases.nth(5)).toContainText("The response time target is not met yet");
+  // No score, no count that the next run changes, and nothing about accounts or money.
+  await expect(page.locator("main")).not.toContainText(/\d\.\d%|\d+ of \d+|credit|account|costs money/i);
 });
 
 test("plan maps the evaluation steps", async ({ page }) => {
@@ -203,9 +206,19 @@ test("the Claude Code screen lists setup and tools", async ({ page }) => {
   const rows = cells(page.getByRole("table", { name: "Tools" }));
   await expect(rows.locator("b")).toHaveText(["ask_policy", "open_section", "send_feedback", "run_eval"]);
   await expect(rows.nth(3)).toContainText("Project team");
-  // On a phone the commands wrap, so that none of one is cut off.
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const block of await page.locator("main pre").all()) expect(await block.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(0);
+  // The commands wrap, so that none of one is cut off.
+  for (const width of [1280, 1024, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    // Every line of the example starts where it was indented to, also the lines that a narrow screen adds.
+    const lefts = await page.getByRole("region", { name: "Example session" }).getByText("Your device certificate has expired.").evaluate((line) => {
+      const range = line.ownerDocument.createRange();
+      range.selectNodeContents(line);
+      const edge = line.closest("pre")!.getBoundingClientRect().left + 19; // border and padding
+      return [...range.getClientRects()].map((box) => box.left - edge);
+    });
+    expect(Math.min(...lefts)).toBeGreaterThan(10);
+    for (const block of await page.locator("main pre:visible").all()) expect(await block.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(0);
+  }
 });
 
 test("starting the demo explains a database that it cannot open", async () => {
@@ -585,7 +598,7 @@ test("monitoring shows its six measures", async ({ page, browser, expectedErrors
 test("hours over target are marked", async ({ page }) => {
   await signIn(page, "test-reviewer");
   await page.goto("/operations/monitoring");
-  const chart = page.getByRole("img", { name: /^P95 response time per hour\. 3 hours over target, in UTC: / });
+  const chart = page.getByRole("img", { name: /^P95 response time per hour\. 3 hours over target: / });
   await expect(chart.locator("i")).toHaveCount(24);
   const slow = chart.locator('i[class*="over"]');
   await expect(slow).toHaveCount(3);
@@ -596,7 +609,66 @@ test("hours over target are marked", async ({ page }) => {
   await expect(rows).toHaveCount(24);
   const over = rows.filter({ hasText: "Over" });
   await expect(over).toHaveCount(3);
+  // The same hours as in the alerts beside it, written in the same way.
+  const alerts = cells(page.getByRole("table", { name: "Alerts" })).filter({ hasText: "P95 response time" });
+  for (const alert of await alerts.all()) await expect(over.filter({ hasText: await alert.getByRole("cell").nth(2).innerText() })).toHaveCount(1);
   for (const row of await over.all()) expect(parseFloat(await row.getByRole("cell").nth(2).innerText())).toBeGreaterThan(3);
+});
+
+test.describe("the hours are those of the viewer", () => {
+  /** 24 hours from this one on, with the given ones over target. */
+  async function show(page: Page, first: string, slow: number[]) {
+    await signIn(page, "test-reviewer");
+    await page.goto("/operations/monitoring");
+    await page.route("**/api/operations/monitoring?*", async (route) => {
+      const real = (await (await route.fetch()).json()) as object;
+      const hours = Array.from({ length: 24 }, (_, n) => ({
+        start: new Date(Date.parse(first) + n * 3_600_000).toISOString(), answers: 5, p95_seconds: slow.includes(n) ? 4 : 2, over_target: slow.includes(n), complete: n < 23,
+      }));
+      await route.fulfill({ json: { ...real, hours } });
+    });
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await page.getByText("Every hour as a table").click();
+    const section = page.getByRole("region", { name: "Response time, last 24 hours" });
+    return { section, axis: section.locator('[class*="axis"] span'), rows: cells(page.getByRole("table", { name: "Response time by hour" })) };
+  }
+  test.describe("in Los Angeles", () => {
+    test.use({ timezoneId: "America/Los_Angeles" });
+    test("hours on two local days name the day", async ({ page }) => {
+      const { section, axis, rows } = await show(page, "2026-12-28T05:00:00Z", [1, 2, 5, 23]);
+      await expect(section).toContainText("times in PST.");
+      await expect(section).toContainText("4 hours over target: Dec 27, 22:00 (4.00s), 23:00 (4.00s), Dec 28, 02:00 (4.00s), 20:00 (4.00s, not over yet).");
+      await expect(axis).toHaveText(["Dec 27, 21:00", "Dec 28, 09:00", "20:00"]);
+      await expect(rows.first()).toContainText("Dec 27, 2026, 21:00 PST");
+      await expect(rows.last()).toContainText("Dec 28, 2026, 20:00 PST");
+    });
+    test("the hour that the clock repeats is told apart", async ({ page }) => {
+      const { section, rows } = await show(page, "2026-11-01T00:00:00Z", [8, 9]);
+      await expect(section).toContainText("times in PDT and PST.");
+      await expect(section).toContainText("2 hours over target: Nov 1, 01:00 PDT (4.00s), 01:00 PST (4.00s).");
+      await expect(rows.nth(8)).toContainText("Nov 1, 2026, 01:00 PDT");
+      await expect(rows.nth(9)).toContainText("Nov 1, 2026, 01:00 PST");
+    });
+  });
+  test.describe("in Kolkata", () => {
+    test.use({ timezoneId: "Asia/Kolkata" });
+    test("hours start at half past", async ({ page }) => {
+      const { section, axis, rows } = await show(page, "2026-12-28T05:00:00Z", [12, 13, 14]);
+      await expect(section).toContainText("times in GMT+5:30.");
+      await expect(section).toContainText("3 hours over target: Dec 28, 22:30 (4.00s), 23:30 (4.00s), Dec 29, 00:30 (4.00s).");
+      await expect(axis).toHaveText(["Dec 28, 10:30", "22:30", "Dec 29, 09:30"]);
+      await expect(rows.nth(14)).toContainText("Dec 29, 2026, 00:30 GMT+5:30");
+    });
+  });
+  test.describe("in UTC", () => {
+    test.use({ timezoneId: "UTC" });
+    test("hours are named UTC", async ({ page }) => {
+      const { section, rows } = await show(page, "2026-12-28T00:00:00Z", [3]);
+      await expect(section).toContainText("times in UTC.");
+      await expect(section).toContainText("1 hour over target: Dec 28, 03:00 (4.00s).");
+      await expect(rows.nth(3)).toContainText("Dec 28, 2026, 03:00 UTC");
+    });
+  });
 });
 
 test("an alert opens after an hour over target", async ({ page }) => {
@@ -607,9 +679,18 @@ test("an alert opens after an hour over target", async ({ page }) => {
   await expect(rows.nth(0)).toContainText("Still open");
   await expect(rows.nth(0)).toContainText("target at most 3.00s");
   await expect(rows.nth(1)).not.toContainText("Still open");
-  const time = async (row: Locator, column: number) => Date.parse((await row.getByRole("cell").nth(column).innerText()).replace(" UTC", "Z"));
+  const time = async (row: Locator, column: number) => Date.parse((await row.getByRole("cell").nth(column).innerText()).replace(/\s\S+$/, "")); // without the time zone, which is the same in every row
   for (const row of await rows.all()) expect((await time(row, 3)) - (await time(row, 2))).toBe(3_600_000);
   expect((await time(rows.nth(1), 4)) - (await time(rows.nth(1), 3))).toBeGreaterThan(0);
+});
+
+test("each sample topic suggests an owner who could answer it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/operations/monitoring");
+  const topics = cells(page.getByRole("table", { name: "Unanswered topics" }));
+  for (const [topic, owner] of [["parking permit", "Facilities"], ["my dog", "People Operations"], ["stock purchase plan", "Total Rewards"]] as const) {
+    await expect(topics.filter({ hasText: topic }).getByRole("button")).toHaveText(`Ask ${owner} for a policy`);
+  }
 });
 
 test("an unanswered topic can be sent to its owner", async ({ page, context }) => {

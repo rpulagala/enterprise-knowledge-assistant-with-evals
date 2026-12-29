@@ -58,6 +58,29 @@ test("console screens fit every screen", { tag: "@looks" }, async ({ page }, inf
   }
 });
 
+test("on a phone the chosen run can be read in full", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const run = await seeded("baseline");
+  for (const [path, name] of [[`/console/failures?run=${run}`, "Run"], [`/console/scorecard?run=${run}`, "Run"], [`/console/review?run=${run}`, "Answers from"], [`/console/experiments?a=${run}`, "Before"]] as const) {
+    await open(page, path);
+    const picker = page.getByRole("combobox", { name, exact: true });
+    const chosen = (await picker.getByRole("option", { selected: true }).textContent())!;
+    expect(chosen.length).toBeGreaterThan(60);
+    const text = page.locator("label", { has: picker }).locator("span[aria-hidden]");
+    await expect(text).toHaveText(chosen);
+    await expect(text).toBeVisible();
+    const [inside, box] = [(await text.boundingBox())!, (await picker.boundingBox())!];
+    expect(inside.x + inside.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(inside.y + inside.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    expect(await text.evaluate((span) => span.scrollWidth - span.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.goto(`/console/failures?run=${run}`); // it is still a list to choose from
+  await page.getByRole("combobox", { name: "Run", exact: true }).selectOption(String(await seeded("hybrid")));
+  await expect(page).toHaveURL(new RegExp(`run=${await seeded("hybrid")}`));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator("label", { hasText: /^Run/ }).locator("span[aria-hidden]")).toBeHidden();
+});
+
 test.describe("Test queries", () => {
   test("queries can be searched", async ({ page }) => {
     await open(page, "/console/queries");
@@ -428,6 +451,29 @@ test.describe("Failures", () => {
     expect(plainly("no answer was truncated")).toBe("no answer was truncated");
   });
 
+  test("a failure that does not fit says that there is more below", async ({ page }) => {
+    await open(page, `/console/failures?run=${await seeded("baseline")}`);
+    const panel = page.getByRole("complementary");
+    const more = panel.getByRole("button", { name: "More below" });
+    const last = panel.getByRole("button", { name: "Save the cause" });
+    await panel.evaluate((box) => box.scrollIntoView()); // as far down the page as somebody reads who has come to its end
+    await expect(more).toBeInViewport({ ratio: 0.99 });
+    await expect(last).not.toBeInViewport();
+    await expect(async () => {
+      if (await more.isVisible()) await more.click({ timeout: 1000 });
+      await expect(more).toBeHidden({ timeout: 200 });
+    }).toPass();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await expect(panel).toBeFocused();
+    // Another failure starts at its top again, and a window with room for everything needs no hint.
+    await page.getByRole("table", { name: "Failed queries" }).getByRole("link").nth(1).click();
+    await expect(more).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await expect(more).toBeHidden();
+    await page.setViewportSize({ width: 375, height: 812 }); // on a phone the page scrolls and not the panel
+    await expect(more).toBeHidden();
+  });
+
   test("on a phone, choosing a failure shows its heading below the menu", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     const run = await seeded("baseline");
@@ -643,6 +689,18 @@ test.describe("Human review", () => {
       await expect(rows.nth(index + 1)).toContainText(item.explanation);
       await expect(rows.nth(index + 1)).toContainText(`${item.reviews_submitted} of ${item.reviews_needed}`);
     }
+  });
+
+  test("the agreement table stands beside its explanation, without an empty column", async ({ page }) => {
+    await open(page, `/console/review?run=${await seeded("baseline")}`);
+    const agreement = page.getByRole("region", { name: "Judge agreement" });
+    const [start, region, table, note] = await Promise.all(
+      [page.getByRole("button", { name: "Start scoring" }).locator(".."), agreement, agreement.getByRole("table"), agreement.getByText("The target is at least")].map(async (part) => (await part.boundingBox())!),
+    );
+    expect(region!.y - (start!.y + start!.height)).toBeLessThan(60);
+    expect(region!.width).toBeCloseTo(start!.width, 0);
+    expect(note!.x + note!.width).toBeLessThan(table!.x);
+    expect(note!.y).toBeLessThan(table!.y + table!.height);
   });
 
   test("a review needs all four verdicts", async ({ page, expectedErrors }) => {

@@ -8,7 +8,7 @@ import { SampleLabel, Tag } from "@/components/tag";
 import { address } from "@/lib/address";
 import { ApiError, api, call } from "@/lib/api/server";
 import type { Schema } from "@/lib/api/types";
-import { count, dayUtc, dollars, plural, seconds, share } from "@/lib/format";
+import { count, localDay, dollars, plural, seconds, share } from "@/lib/format";
 import { DIMENSIONS, VERDICTS } from "@/lib/labels";
 import { openScreen } from "@/lib/open-screen";
 import { ParamSelect } from "../_shared/param-select";
@@ -150,7 +150,7 @@ function Stored({ version, versions, project }: { version: Schema<"VersionSettin
   const rows: [string, string][] = [
     ["Changed", version.change_summary],
     ["Based on", version.parent ?? "Nothing, it is the first"],
-    ["Created", dayUtc(version.created_at)],
+    ["Created", localDay(version.created_at)],
     ["Model", `${version.model} through ${version.gateway}, effort ${version.effort ?? "not set"}`],
     ["Search", flat(version.search)],
     ["Chunks", flat(version.chunking)],

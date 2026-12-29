@@ -1,5 +1,9 @@
 /* What the console adds to the shell. Colors come from globals.css. */
 .choice { flex: 0 1 auto; max-width: 100%; }
+.picker { display: grid; margin-top: 4px; }
+.picker > * { grid-area: 1 / 1; }
+.picker > select { width: 100%; }
+.picker > span { display: none; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; margin-bottom: 18px; }
 .gap { margin-top: 18px; }
 .search { flex: 1 0 100%; }
@@ -29,7 +33,11 @@
 .prompt { white-space: pre-wrap; max-height: 340px; overflow: auto; }
 .quietly:focus { outline: 0; }
 
-/* Review */
+/* Review. The explanation stands beside the table, and below it on a phone. In the page, the table comes before it. */
+.agreement { margin-top: 36px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr; column-gap: 28px; }
+.agreement > .table { grid-column: 2; grid-row: 1 / span 2; }
+.agreement > .explained { grid-column: 1; }
+.agreement > :first-child + .explained { grid-column: 2; } /* there is no table yet */
 .work { scroll-margin-top: 20px; }
 .verdict { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 8px 10px 10px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
 .verdict[data-active="true"] { border-left-color: var(--red); background: var(--soft); }
@@ -40,10 +48,18 @@
 .fact { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
 
 @media (max-width: 860px) {
+  .agreement { display: block; }
   .panel { position: static; max-height: none; }
   .panel, .quietly { scroll-margin-top: 62px; }
   .work { scroll-margin-top: 62px; } /* the menu stays at the top */
   .settings { grid-template-columns: minmax(0, 1fr); }
   .settings dt { border: 0; padding-bottom: 0; }
   .settings dd { padding-top: 0; }
+}
+/* A select shows one line and cuts off the rest. So on a phone the choice stands on top of it, on as many lines as it needs. */
+@media (max-width: 600px) and (forced-colors: none) {
+  .picker > select { appearance: none; height: 100%; color: transparent; }
+  .picker > select > option { color: var(--ink); }
+  .picker > span { display: block; position: relative; align-content: center; padding: 9px 34px 9px 15px; pointer-events: none; overflow-wrap: anywhere; }
+  .picker > span::after { content: ""; position: absolute; right: 14px; top: calc(50% - 6px); width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 }

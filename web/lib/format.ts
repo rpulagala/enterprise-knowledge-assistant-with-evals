@@ -1,4 +1,6 @@
-/** Numbers and dates, the same on the server and in every browser. A missing value is a dash and never a zero. */
+/** Numbers and dates. A missing value is a dash and never a zero. Times are those of the viewer, see time-zone.ts. */
+import { timeZone, UNKNOWN } from "./time-zone";
+
 const NONE = "-";
 type Maybe = number | null | undefined;
 
@@ -23,10 +25,38 @@ export type Unit = "count" | "seconds" | "share" | "dollars";
 export const show = (value: Maybe, unit: Unit) => ({ count, seconds, share, dollars })[unit](value);
 export const target = (value: number, unit: Unit, atLeast: boolean) => `at ${atLeast ? "least" : "most"} ${show(value, unit)}`;
 
-const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-const TIME = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC", hourCycle: "h23" });
-export const day = (iso: string | null | undefined) => (iso ? DATE.format(new Date(iso)) : NONE);
-/** The day of a moment. The day depends on the time zone, so it is named. An effective date has none: day() is for those. */
-export const dayUtc = (iso: string | null | undefined) => (iso ? `${day(iso)} UTC` : NONE);
-export const moment = (iso: string | null | undefined) => (iso ? `${TIME.format(new Date(iso))} UTC` : NONE);
+const DAY = { year: "numeric", month: "short", day: "numeric" } as const;
+const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" } as const;
+const written = (iso: string, zone: string, clock?: typeof CLOCK) => new Intl.DateTimeFormat("en-US", { ...DAY, ...clock, timeZone: zone }).format(new Date(iso));
+/** A date without a time, such as an effective date. It is the same day everywhere, so no time zone may move it. */
+export const day = (iso: string | null | undefined) => (iso ? written(iso, "UTC") : NONE);
+/** The day of a moment, where the viewer is. UTC is named, because it is also what stands there while the zone is not known. */
+export function localDay(iso: string | null | undefined): string {
+  if (!iso) return NONE;
+  const zone = timeZone();
+  return `${written(iso, zone)}${zone === UNKNOWN ? " UTC" : ""}`;
+}
+/** Day, time and time zone, where the viewer is. The zone never stands alone on the next line. */
+export const moment = (iso: string | null | undefined) => (iso ? written(iso, timeZone(), CLOCK).replace(/ (?=\S+$)/, "\u00a0") : NONE);
+/** The hours of a chart, short: the day only where it changes. The time zone stands with each hour only if the clock was changed
+ *  between them, because then one hour can come twice. It is said once in `zones` otherwise. */
+export function localHours(all: string[]): { zones: string; name: (some: string[]) => string[] } {
+  const zone = timeZone();
+  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...CLOCK, timeZone: zone });
+  const read = (iso: string) => Object.fromEntries(format.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  const zones = [...new Set(all.map((iso) => read(iso).timeZoneName))];
+  return {
+    zones: zones.join(" and "),
+    name: (some) => {
+      let before = "";
+      return some.map((iso) => {
+        const at = read(iso);
+        const day = `${at.month} ${at.day}`;
+        const text = `${day === before ? "" : `${day}, `}${at.hour}:${at.minute}${zones.length > 1 ? ` ${at.timeZoneName}` : ""}`;
+        before = day;
+        return text;
+      });
+    },
+  };
+}
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;

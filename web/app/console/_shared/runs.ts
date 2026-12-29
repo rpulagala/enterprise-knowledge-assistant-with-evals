@@ -1,5 +1,5 @@
 import type { Schema } from "@/lib/api/types";
-import { dayUtc } from "@/lib/format";
+import { localDay } from "@/lib/format";
 import { DIMENSIONS, SPLITS, VERDICTS } from "@/lib/labels";
 
 type Run = Schema<"RunRow">;
@@ -23,7 +23,7 @@ export const scope = (run: Run) => (run.split ? `${SPLITS[run.split]?.toLowerCas
 export function runLine(run: Run): string {
   const undecided = run.cleared_because ? "has to be decided again" : run.judged || run.state !== "complete" ? STATES[run.state] : "no judge, so no decision";
   const state = run.decision_waits ? "decision waits for the calibration sample" : (onRecord(run)?.toLowerCase() ?? undecided);
-  return `Run ${run.id}: ${run.config}, ${scope(run)}, ${dayUtc(run.started_at)}, ${state}${run.stand_in ? ", not a result" : ""}`;
+  return `Run ${run.id}: ${run.config}, ${scope(run)}, ${localDay(run.started_at)}, ${state}${run.stand_in ? ", not a result" : ""}`;
 }
 
 /** The run in the address. Without one: the newest that finished a whole split, or else the newest. */

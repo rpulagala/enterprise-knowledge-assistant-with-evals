@@ -4,7 +4,7 @@ import { Empty, ErrorState, Loading } from "@/components/states";
 import { SampleLabel } from "@/components/tag";
 import { api, call, messageOf } from "@/lib/api/browser";
 import type { Schema } from "@/lib/api/types";
-import { count, dayUtc, dollars, plural } from "@/lib/format";
+import { count, localDay, dollars, plural } from "@/lib/format";
 import styles from "./impact.module.css";
 
 /** Measured figures. Each label says so, and none is the label of a modelled figure. Without live use there are none. */
@@ -50,7 +50,7 @@ export function Measured({ assumed, sample, onUse }: { assumed: string; sample: 
     <section className={`box quiet ${styles.measured}`} aria-label="Measured cost">
       {sample && <SampleLabel>Not a result: a test program made up this traffic</SampleLabel>}
       <p>
-        From {plural(cost.questions, "question")} that employees asked since {dayUtc(cost.first_answer_at)}, looking back {cost.days} days.
+        From {plural(cost.questions, "question")} that employees asked since {localDay(cost.first_answer_at)}, looking back {cost.days} days.
       </p>
       <table className={styles.figures}>
         <caption className="hidden">Measured figures</caption>

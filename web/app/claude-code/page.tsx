@@ -7,6 +7,21 @@ import { COMMANDS, DEFAULT_URL, TOOLS } from "./setup";
 
 export const metadata: Metadata = { title: "Claude Code" };
 
+/** Each line with its indentation, which the lines that a narrow screen adds keep as well. */
+const SESSION: [number, string, string?][] = [
+  [0, "> my vpn says error 4021, what do i do"],
+  [0, ""],
+  [2, "fernhollow - ask_policy"],
+  [4, 'question: "my vpn says error 4021, what do i do"'],
+  [2, "Your device certificate has expired. The service desk must renew it, at extension 4100."],
+  [2, "Sources: VPN, Wi-Fi and Remote Access, section 3", styles.sources],
+  [0, ""],
+  [0, "> /fernhollow:eval dev 6.50"],
+  [0, ""],
+  [2, "fernhollow - run_eval"],
+  [2, "The estimate fits your ceiling of $6.50. The run on the dev queries has started, and it stops at the ceiling."],
+];
+
 export default async function Page() {
   const { blocked } = await openScreen("/claude-code");
   if (blocked) return blocked;
@@ -53,21 +68,11 @@ export default async function Page() {
       <h2>What it looks like</h2>
       <p>An example of a session, written by hand. It is not a recording.</p>
       <pre tabIndex={0} role="region" aria-label="Example session" className={styles.session}>
-        {`> my vpn says error 4021, what do i do
-
-  fernhollow - ask_policy
-    question: "my vpn says error 4021, what do i do"
-  Your device certificate has expired. The service desk must
-  renew it, at extension 4100.
-  `}
-        <em>Sources: VPN, Wi-Fi and Remote Access, section 3</em>
-        {`
-
-> /fernhollow:eval dev 6.50
-
-  fernhollow - run_eval
-  The estimate fits your ceiling of $6.50. The run on the dev
-  queries has started, and it stops at the ceiling.`}
+        {SESSION.map(([indent, text, tone], index) => (
+          <span key={index} className={tone} style={text.startsWith(">") ? { paddingLeft: "2ch", textIndent: "-2ch" } : { paddingLeft: `${indent}ch` }}>
+            {text}
+          </span>
+        ))}
       </pre>
       <h2>Tools it offers</h2>
       <DataTable
@@ -90,7 +95,7 @@ export default async function Page() {
 
 function Command({ label, children }: { label: string; children: string }) {
   return (
-    <pre tabIndex={0} role="region" aria-label={label}>
+    <pre tabIndex={0} role="region" aria-label={label} className={styles.command}>
       $ {children}
     </pre>
   );

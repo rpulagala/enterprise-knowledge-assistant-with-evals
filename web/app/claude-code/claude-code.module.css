@@ -1,1 +1,7 @@
-.session em { color: #ff8296; font-style: normal; }
+.session > span { display: block; max-width: 60ch; min-height: 1lh; white-space: normal; }
+.session > .sources { color: #ff8296; }
+/* A command wraps at every width, so that none of it is out of sight. Copying it still gives one line. */
+.command { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .command { word-break: break-all; } /* as in a terminal, or the $ would stand alone above a long address */
+}
