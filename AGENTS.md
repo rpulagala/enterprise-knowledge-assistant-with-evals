@@ -34,7 +34,7 @@ Fernhollow Logistics is fictional, and so are its policies.
 | Wireframe, 12 screens | Approved as the spec, see [Build specification](#build-specification) |
 | Enterprise guide | Written, see `docs/enterprise-guide.md`. None of its 14 tests has been run |
 | Model list and routing settings | Written, see `config/models.toml` |
-| Phase 1, the spine | Built on 2026-12-28. Tested twice by independent agents, and every blocker is fixed. **No model has been evaluated** |
+| Phase 1, the spine | Built on 2026-12-28. Tested twice by independent agents, and every blocker is fixed |
 | Phase 2, the evaluation engine | Built on 2026-12-28, with a small live check of 12 queries. Independent testing found defects, which are fixed and being checked again. The judge is not calibrated by people yet |
 | Phase 4s, web shell and API routes | Built on 2026-12-28 |
 | Ask screen (4a), project and operations screens (4d), Claude Code server (4c) | Built on 2026-12-28, independent testing is next |
@@ -66,7 +66,8 @@ Two jobs need a person: scoring 50 answers to calibrate the judge, and checking 
 - Alerts use two starting values the plan does not give: positive feedback of at least 80%, and referrals of at most 10%. A pilot should replace them.
 - The `/fernhollow:eval` command comes from a small Claude Code plugin in `mcp_server/plugin`, because an MCP server alone cannot provide a command with that name.
 - An unsigned urgent question to the Claude Code server gets the emergency numbers and nothing else, instead of a bare 401.
-- The first dev run stopped at 150 of 199 answers, because the OpenRouter account ran out of credit. Its scores are partial and provisional, see `docs/experiments.md`.
+- Three versions have full dev runs, see `docs/experiments.md`. `vector-short` is recommended and not released: it still misses the safety target and, narrowly, the latency target.
+- The test split waits until people have calibrated the judge, because a changed rubric would waste that run.
 - The judge's rubric stays unchanged until the baseline and the vector search version have both been scored, so the two can be compared. The judge cannot see document titles, which affects one known answer.
 - Text written by people is hidden by who wrote it and what they could read, never by searching it for restricted figures. See `docs/data-model.md`.
 - The console leaves unsettled calibration answers out of every score it shows, overall and by group, and says how many. Otherwise a verdict could be worked out by subtraction.

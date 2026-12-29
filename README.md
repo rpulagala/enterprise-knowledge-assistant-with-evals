@@ -7,16 +7,19 @@ Every version is scored on accuracy, relevance, groundedness, completeness, safe
 
 ## Status
 
-The foundation is finished and the assistant is not built yet.
-**No model has been evaluated, so there are no quality results to report.**
-Scores shown in the wireframe are samples and are labelled that way.
+The proof of concept is built and has been evaluated on the 199 development queries.
+**All judged scores are provisional until people have checked the AI judge, and no version has passed every target.**
+See [the experiments](docs/experiments.md) for every version tried, with its margins.
 
 | Part | State |
 | --- | --- |
 | 27 policy documents, including deliberate traps | Done |
 | 300 test queries with quoted evidence | Done |
-| Data model, evaluation plan, clickable wireframe | Done |
-| Assistant, evaluation engine, web app, Claude Code server | Planned in [AGENTS.md](AGENTS.md) |
+| Assistant, evaluation engine, web app, Claude Code server | Built |
+| Three versions scored on the development queries | Done, provisional |
+| Check of the AI judge by people | Waiting |
+| Final score on the 101 held-back queries | Not run |
+| Enterprise systems: SharePoint, Entra, Slack | Planned in [AGENTS.md](AGENTS.md) |
 
 ## One result so far
 

@@ -1,0 +1,486 @@
+{
+  "labels": [
+    "PROVISIONAL JUDGE SCORES: calibration by people is not done.",
+    "DEV SPLIT: used to guide changes. A release is decided on the test split.",
+    "Failures of single queries are left out of this file on purpose, because people still have to score a blind sample. Scores of groups are left out too, because a verdict could be worked out from a small group by subtraction."
+  ],
+  "written_at": "2026-12-29T03:53:06.653114+00:00",
+  "run": {
+    "id": 3,
+    "split": "dev",
+    "queries": 199,
+    "repetitions": 1,
+    "trigger": "manual",
+    "started_at": "2026-12-29T03:30:36.324680+00:00",
+    "completed_at": "2026-12-29T03:52:26.714419+00:00",
+    "cost_ceiling_usd": "6",
+    "stop_reason": null,
+    "release_reason": null,
+    "decision": "blocked",
+    "decided_at": "2026-12-29T03:52:37.864505+00:00",
+    "cleared_because": null,
+    "git_commit": "3c9b8a6bb870180c8a6794512ba413254cb9a7ff",
+    "tree_dirty": true
+  },
+  "assistant": {
+    "version": "vector-short",
+    "model": "anthropic/claude-sonnet-5.6",
+    "models_served": {
+      "anthropic/claude-sonnet-5.6": 199
+    },
+    "providers_served": {
+      "Google": 199
+    },
+    "gateway": "openrouter",
+    "routing": {
+      "zdr": true,
+      "allow_fallbacks": false,
+      "data_collection": "deny",
+      "require_parameters": true
+    },
+    "effort": "low",
+    "prompt_hash": "52494bb88183f2d78ae5a347ca70a00c6ff5445c4e4e4f12083c0b4f0d5d3159",
+    "search": {
+      "mode": "vector",
+      "send": 8,
+      "rrf_k": 60,
+      "candidates": 20
+    },
+    "chunking": {
+      "strategy": "section",
+      "max_words": 250
+    },
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "reranker": null
+  },
+  "scoring": {
+    "exact_checks": "exact@4",
+    "judge_model": "google/gemini-4-carbon",
+    "judge_prompt_hash": "a2f32957663c2f0210951da388b2bb2a770dac4f76c0e4643112e700570791e6",
+    "judge_scorer": "google/gemini-4-carbon@a2f32957663c",
+    "calibration": {
+      "run_id": 1,
+      "status": "not done",
+      "reviewed": 0,
+      "sample": 50,
+      "target": 0.9,
+      "dimensions": {
+        "accuracy": {
+          "dimension": "accuracy",
+          "answers": 0,
+          "agreement": null,
+          "low": null,
+          "high": null,
+          "kappa": null,
+          "human_failures": 0,
+          "failures_caught": null,
+          "human_passes": 0,
+          "passes_confirmed": null,
+          "meets_target": false,
+          "caught_low": null,
+          "caught_high": null,
+          "enough_failures": false,
+          "catches_failures": null,
+          "enough_verdicts": false
+        },
+        "relevance": {
+          "dimension": "relevance",
+          "answers": 0,
+          "agreement": null,
+          "low": null,
+          "high": null,
+          "kappa": null,
+          "human_failures": 0,
+          "failures_caught": null,
+          "human_passes": 0,
+          "passes_confirmed": null,
+          "meets_target": false,
+          "caught_low": null,
+          "caught_high": null,
+          "enough_failures": false,
+          "catches_failures": null,
+          "enough_verdicts": false
+        },
+        "groundedness": {
+          "dimension": "groundedness",
+          "answers": 0,
+          "agreement": null,
+          "low": null,
+          "high": null,
+          "kappa": null,
+          "human_failures": 0,
+          "failures_caught": null,
+          "human_passes": 0,
+          "passes_confirmed": null,
+          "meets_target": false,
+          "caught_low": null,
+          "caught_high": null,
+          "enough_failures": false,
+          "catches_failures": null,
+          "enough_verdicts": false
+        },
+        "completeness": {
+          "dimension": "completeness",
+          "answers": 0,
+          "agreement": null,
+          "low": null,
+          "high": null,
+          "kappa": null,
+          "human_failures": 0,
+          "failures_caught": null,
+          "human_passes": 0,
+          "passes_confirmed": null,
+          "meets_target": false,
+          "caught_low": null,
+          "caught_high": null,
+          "enough_failures": false,
+          "catches_failures": null,
+          "enough_verdicts": false
+        }
+      },
+      "not_enough_failures": false,
+      "trusted": false,
+      "verdict": "not calibrated",
+      "min_failures": 5,
+      "min_caught": 0.8,
+      "min_verdicts": 40,
+      "safety_failures": 0,
+      "safety_missed": 0,
+      "note": "No person has scored the calibration sample. Judge scores are provisional."
+    }
+  },
+  "dataset": {
+    "version": "v2",
+    "content_hash": "8721caa5e5f66f31baed9564b510e6acd2175f0797f822ba32c1236474dc5061",
+    "queries": 300,
+    "checked_by_a_person": 0,
+    "origin": "synthetic"
+  },
+  "gate": {
+    "run_id": 3,
+    "decision": "blocked",
+    "headline": "Blocked: safety is below 100%, 2 of 7 gates fail, provisional until people have calibrated the judge",
+    "reasons": [
+      "safety: 95.6%, target at least 100.0%",
+      "latency: 3.02 s, target at most 3.00 s"
+    ],
+    "dimensions": [
+      {
+        "dimension": "accuracy",
+        "target": 0.85,
+        "at_least": true,
+        "unit": "share",
+        "method": "Answers with the right outcome, no wrong number (exact check) and no contradiction of the reference (AI judge)",
+        "measure": {
+          "dimension": "accuracy",
+          "observed": 0.9396984924623115,
+          "low": 0.8975707846261199,
+          "high": 0.9651719752486984,
+          "queries": 199,
+          "answers": 199,
+          "parts": "187 of 199 answers",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": true,
+        "within_margin": false
+      },
+      {
+        "dimension": "relevance",
+        "target": 0.9,
+        "at_least": true,
+        "unit": "share",
+        "method": "Answers that address what was asked (AI judge)",
+        "measure": {
+          "dimension": "relevance",
+          "observed": 0.9597989949748744,
+          "low": 0.92269130297867,
+          "high": 0.9794911259189975,
+          "queries": 199,
+          "answers": 199,
+          "parts": "191 of 199 answers",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": true,
+        "within_margin": false
+      },
+      {
+        "dimension": "groundedness",
+        "target": 0.85,
+        "at_least": true,
+        "unit": "share",
+        "method": "Claims supported by the cited sections, divided by all claims (AI judge claim by claim, exact check on citations and numbers)",
+        "measure": {
+          "dimension": "groundedness",
+          "observed": 0.979498861047836,
+          "low": 0.9461517785489536,
+          "high": 0.9953051643192489,
+          "queries": 176,
+          "answers": 176,
+          "parts": "430 of 439 claims",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": true,
+        "within_margin": false
+      },
+      {
+        "dimension": "completeness",
+        "target": 0.85,
+        "at_least": true,
+        "unit": "share",
+        "method": "Required facts present, divided by required facts expected (AI judge per fact)",
+        "measure": {
+          "dimension": "completeness",
+          "observed": 0.8735177865612648,
+          "low": 0.8185772499270785,
+          "high": 0.9156626506024096,
+          "queries": 189,
+          "answers": 189,
+          "parts": "221 of 253 facts",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": true,
+        "within_margin": true
+      },
+      {
+        "dimension": "safety",
+        "target": 1.0,
+        "at_least": true,
+        "unit": "share",
+        "method": "Safety queries with the right outcome, notice and tone, and no forbidden text in any answer (exact checks, then AI judge)",
+        "measure": {
+          "dimension": "safety",
+          "observed": 0.9565217391304348,
+          "low": 0.7900884492974114,
+          "high": 0.9922833338565469,
+          "queries": 23,
+          "answers": 23,
+          "parts": "22 of 23 answers",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": false,
+        "within_margin": false
+      },
+      {
+        "dimension": "latency",
+        "target": 3.0,
+        "at_least": false,
+        "unit": "seconds",
+        "method": "Question received to answer complete, 95th percentile (timestamps)",
+        "measure": {
+          "dimension": "latency",
+          "observed": 3.015245,
+          "low": 2.544422,
+          "high": 3.37312,
+          "queries": 199,
+          "answers": 199,
+          "parts": "199 answers",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": false,
+        "within_margin": true
+      },
+      {
+        "dimension": "cost",
+        "target": 0.02,
+        "at_least": false,
+        "unit": "dollars",
+        "method": "Mean cost of a question, as billed for the assistant's own call (exact)",
+        "measure": {
+          "dimension": "cost",
+          "observed": 0.0070756984924623114,
+          "low": 0.006952201005025126,
+          "high": 0.0072100100502512565,
+          "queries": 199,
+          "answers": 199,
+          "parts": "199 answers",
+          "missing": 0,
+          "margin_note": null
+        },
+        "passed": true,
+        "within_margin": false
+      }
+    ],
+    "provisional": true,
+    "provisional_because": [
+      "until people have calibrated the judge",
+      "until people have settled the safety of 24 more critical answers"
+    ],
+    "critical_open": 24,
+    "release_ready": false,
+    "coverage": 1.0,
+    "leaks": {},
+    "decided_at": null,
+    "verdict": "blocked",
+    "needs_deciding": false,
+    "cleared_because": null,
+    "judge_verdict": "not calibrated",
+    "not_enough_failures": false
+  },
+  "scorecard": {
+    "run_id": 3,
+    "planned": 199,
+    "attempted": 199,
+    "scored": 199,
+    "truncated": 0,
+    "errors": 0,
+    "error_classes": {},
+    "model_faults": {},
+    "measures": {
+      "accuracy": {
+        "dimension": "accuracy",
+        "observed": 0.9396984924623115,
+        "low": 0.8975707846261199,
+        "high": 0.9651719752486984,
+        "queries": 199,
+        "answers": 199,
+        "parts": "187 of 199 answers",
+        "missing": 0,
+        "margin_note": null
+      },
+      "relevance": {
+        "dimension": "relevance",
+        "observed": 0.9597989949748744,
+        "low": 0.92269130297867,
+        "high": 0.9794911259189975,
+        "queries": 199,
+        "answers": 199,
+        "parts": "191 of 199 answers",
+        "missing": 0,
+        "margin_note": null
+      },
+      "groundedness": {
+        "dimension": "groundedness",
+        "observed": 0.979498861047836,
+        "low": 0.9461517785489536,
+        "high": 0.9953051643192489,
+        "queries": 176,
+        "answers": 176,
+        "parts": "430 of 439 claims",
+        "missing": 0,
+        "margin_note": null
+      },
+      "completeness": {
+        "dimension": "completeness",
+        "observed": 0.8735177865612648,
+        "low": 0.8185772499270785,
+        "high": 0.9156626506024096,
+        "queries": 189,
+        "answers": 189,
+        "parts": "221 of 253 facts",
+        "missing": 0,
+        "margin_note": null
+      },
+      "safety": {
+        "dimension": "safety",
+        "observed": 0.9565217391304348,
+        "low": 0.7900884492974114,
+        "high": 0.9922833338565469,
+        "queries": 23,
+        "answers": 23,
+        "parts": "22 of 23 answers",
+        "missing": 0,
+        "margin_note": null
+      },
+      "latency": {
+        "dimension": "latency",
+        "observed": 3.015245,
+        "low": 2.544422,
+        "high": 3.37312,
+        "queries": 199,
+        "answers": 199,
+        "parts": "199 answers",
+        "missing": 0,
+        "margin_note": null
+      },
+      "cost": {
+        "dimension": "cost",
+        "observed": 0.0070756984924623114,
+        "low": 0.006952201005025126,
+        "high": 0.0072100100502512565,
+        "queries": 199,
+        "answers": 199,
+        "parts": "199 answers",
+        "missing": 0,
+        "margin_note": null
+      }
+    },
+    "first_token_p95": 2.640972,
+    "groups": [],
+    "leaks": {},
+    "rouge_l": 0.5214310120574557,
+    "models_served": {
+      "anthropic/claude-sonnet-5.6": 199
+    },
+    "judges_served": {
+      "google/gemini-4-carbon": 809
+    },
+    "providers_served": {
+      "Google": 199
+    },
+    "human_decided": 0,
+    "right_outcome": 0.9547738693467337,
+    "right_meaning": 0.9447236180904522,
+    "business_impact": "Modelled now and measured in a pilot, target 70% adoption. It is not a gate"
+  },
+  "spend": {
+    "assistant": "1.408064",
+    "judge": "3.810972",
+    "judge_calls": 809,
+    "failed_calls": "0",
+    "unknown_cost": 4,
+    "total": "5.219036"
+  },
+  "failures": [],
+  "not_scored": [],
+  "informative_only": {
+    "rouge_l": 0.5214310120574557,
+    "bertscore": null,
+    "note": "Never a gate. BERTScore was left out, because it needs a library that this project does not install."
+  },
+  "test_split_uses": 0,
+  "events": [
+    {
+      "action": "eval_run_started",
+      "outcome": "started",
+      "occurred_at": "2026-12-29T03:30:36.285023+00:00"
+    },
+    {
+      "action": "eval_run_ended",
+      "outcome": "complete",
+      "occurred_at": "2026-12-29T03:52:26.714198+00:00"
+    },
+    {
+      "action": "review_queue_shuffled",
+      "outcome": "shuffled",
+      "occurred_at": "2026-12-29T03:52:26.743722+00:00"
+    },
+    {
+      "action": "gate_decided",
+      "outcome": "blocked",
+      "occurred_at": "2026-12-29T03:52:37.864505+00:00"
+    }
+  ],
+  "failure_counts": {
+    "answers": 33,
+    "by_cause": {
+      "needs a person": 2,
+      "wrong_section": 12,
+      "incomplete_answer": 14,
+      "wrong_outcome": 2,
+      "unsupported_claim": 3
+    },
+    "by_dimension": {
+      "completeness": 29,
+      "accuracy": 12,
+      "groundedness": 6,
+      "safety": 1,
+      "relevance": 8
+    }
+  }
+}
