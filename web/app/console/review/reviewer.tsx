@@ -216,7 +216,7 @@ export function Reviewer(props: { queue: Queue; agreement: Schema<"Agreement"> |
         </div>
       )}
 
-      <div className={`two ${styles.work}`} ref={area}>
+      <div className={`${task || !agreement ? "two " : ""}${styles.work}`} ref={area}>
         {task ? (
           <Material task={task} entry={entry} heading={top} />
         ) : (
@@ -313,11 +313,7 @@ export function Reviewer(props: { queue: Queue; agreement: Schema<"Agreement"> |
           </div>
         )}
       </div>
-      {task && agreement && (
-        <div className={styles.gap} style={{ maxWidth: 640, marginTop: 36 }}>
-          <Agreement found={agreement} />
-        </div>
-      )}
+      {task && agreement && <Agreement found={agreement} />}
 
       {inScope.length > 0 && <Listed key={reason} items={inScope} current={task?.item_id} locked={busy || (task !== null && result === null)} onOpen={take} />}
     </>

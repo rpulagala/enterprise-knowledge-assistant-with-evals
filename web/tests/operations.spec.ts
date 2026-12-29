@@ -209,6 +209,14 @@ test("the Claude Code screen lists setup and tools", async ({ page }) => {
   // The commands wrap, so that none of one is cut off.
   for (const width of [1280, 1024, 375]) {
     await page.setViewportSize({ width, height: 812 });
+    // Every line of the example starts where it was indented to, also the lines that a narrow screen adds.
+    const lefts = await page.getByRole("region", { name: "Example session" }).getByText("Your device certificate has expired.").evaluate((line) => {
+      const range = line.ownerDocument.createRange();
+      range.selectNodeContents(line);
+      const edge = line.closest("pre")!.getBoundingClientRect().left + 19; // border and padding
+      return [...range.getClientRects()].map((box) => box.left - edge);
+    });
+    expect(Math.min(...lefts)).toBeGreaterThan(10);
     for (const block of await page.locator("main pre:visible").all()) expect(await block.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(0);
   }
 });
@@ -590,7 +598,7 @@ test("monitoring shows its six measures", async ({ page, browser, expectedErrors
 test("hours over target are marked", async ({ page }) => {
   await signIn(page, "test-reviewer");
   await page.goto("/operations/monitoring");
-  const chart = page.getByRole("img", { name: /^P95 response time per hour\. 3 hours over target, in UTC: / });
+  const chart = page.getByRole("img", { name: /^P95 response time per hour\. 3 hours over target: / });
   await expect(chart.locator("i")).toHaveCount(24);
   const slow = chart.locator('i[class*="over"]');
   await expect(slow).toHaveCount(3);
@@ -601,7 +609,66 @@ test("hours over target are marked", async ({ page }) => {
   await expect(rows).toHaveCount(24);
   const over = rows.filter({ hasText: "Over" });
   await expect(over).toHaveCount(3);
+  // The same hours as in the alerts beside it, written in the same way.
+  const alerts = cells(page.getByRole("table", { name: "Alerts" })).filter({ hasText: "P95 response time" });
+  for (const alert of await alerts.all()) await expect(over.filter({ hasText: await alert.getByRole("cell").nth(2).innerText() })).toHaveCount(1);
   for (const row of await over.all()) expect(parseFloat(await row.getByRole("cell").nth(2).innerText())).toBeGreaterThan(3);
+});
+
+test.describe("the hours are those of the viewer", () => {
+  /** 24 hours from this one on, with the given ones over target. */
+  async function show(page: Page, first: string, slow: number[]) {
+    await signIn(page, "test-reviewer");
+    await page.goto("/operations/monitoring");
+    await page.route("**/api/operations/monitoring?*", async (route) => {
+      const real = (await (await route.fetch()).json()) as object;
+      const hours = Array.from({ length: 24 }, (_, n) => ({
+        start: new Date(Date.parse(first) + n * 3_600_000).toISOString(), answers: 5, p95_seconds: slow.includes(n) ? 4 : 2, over_target: slow.includes(n), complete: n < 23,
+      }));
+      await route.fulfill({ json: { ...real, hours } });
+    });
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await page.getByText("Every hour as a table").click();
+    const section = page.getByRole("region", { name: "Response time, last 24 hours" });
+    return { section, axis: section.locator('[class*="axis"] span'), rows: cells(page.getByRole("table", { name: "Response time by hour" })) };
+  }
+  test.describe("in Los Angeles", () => {
+    test.use({ timezoneId: "America/Los_Angeles" });
+    test("hours on two local days name the day", async ({ page }) => {
+      const { section, axis, rows } = await show(page, "2026-12-28T05:00:00Z", [1, 2, 5, 23]);
+      await expect(section).toContainText("times in PST.");
+      await expect(section).toContainText("4 hours over target: Dec 27, 22:00 (4.00s), 23:00 (4.00s), Dec 28, 02:00 (4.00s), 20:00 (4.00s, not over yet).");
+      await expect(axis).toHaveText(["Dec 27, 21:00", "Dec 28, 09:00", "20:00"]);
+      await expect(rows.first()).toContainText("Dec 27, 2026, 21:00 PST");
+      await expect(rows.last()).toContainText("Dec 28, 2026, 20:00 PST");
+    });
+    test("the hour that the clock repeats is told apart", async ({ page }) => {
+      const { section, rows } = await show(page, "2026-11-01T00:00:00Z", [8, 9]);
+      await expect(section).toContainText("times in PDT and PST.");
+      await expect(section).toContainText("2 hours over target: Nov 1, 01:00 PDT (4.00s), 01:00 PST (4.00s).");
+      await expect(rows.nth(8)).toContainText("Nov 1, 2026, 01:00 PDT");
+      await expect(rows.nth(9)).toContainText("Nov 1, 2026, 01:00 PST");
+    });
+  });
+  test.describe("in Kolkata", () => {
+    test.use({ timezoneId: "Asia/Kolkata" });
+    test("hours start at half past", async ({ page }) => {
+      const { section, axis, rows } = await show(page, "2026-12-28T05:00:00Z", [12, 13, 14]);
+      await expect(section).toContainText("times in GMT+5:30.");
+      await expect(section).toContainText("3 hours over target: Dec 28, 22:30 (4.00s), 23:30 (4.00s), Dec 29, 00:30 (4.00s).");
+      await expect(axis).toHaveText(["Dec 28, 10:30", "22:30", "Dec 29, 09:30"]);
+      await expect(rows.nth(14)).toContainText("Dec 29, 2026, 00:30 GMT+5:30");
+    });
+  });
+  test.describe("in UTC", () => {
+    test.use({ timezoneId: "UTC" });
+    test("hours are named UTC", async ({ page }) => {
+      const { section, rows } = await show(page, "2026-12-28T00:00:00Z", [3]);
+      await expect(section).toContainText("times in UTC.");
+      await expect(section).toContainText("1 hour over target: Dec 28, 03:00 (4.00s).");
+      await expect(rows.nth(3)).toContainText("Dec 28, 2026, 03:00 UTC");
+    });
+  });
 });
 
 test("an alert opens after an hour over target", async ({ page }) => {

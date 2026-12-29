@@ -20,24 +20,27 @@ export function ParamSelect(props: {
   return (
     <label className={styles.choice}>
       {props.label}
-      <select
-        value={shown}
-        aria-busy={waiting}
-        onChange={(event) => {
-          const { value } = event.target;
-          const cleared = Object.fromEntries((props.clears ?? []).map((name) => [name, null]));
-          start(() => {
-            setShown(value);
-            router.replace(address(path, Object.fromEntries(params), { ...cleared, [props.param]: value }), { scroll: false });
-          });
-        }}
-      >
-        {props.options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <span className={styles.picker}>
+        <select
+          value={shown}
+          aria-busy={waiting}
+          onChange={(event) => {
+            const { value } = event.target;
+            const cleared = Object.fromEntries((props.clears ?? []).map((name) => [name, null]));
+            start(() => {
+              setShown(value);
+              router.replace(address(path, Object.fromEntries(params), { ...cleared, [props.param]: value }), { scroll: false });
+            });
+          }}
+        >
+          {props.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden>{props.options.find((option) => option.value === shown)?.label}</span>
+      </span>
     </label>
   );
 }

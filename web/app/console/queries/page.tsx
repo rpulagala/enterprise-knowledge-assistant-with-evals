@@ -8,7 +8,7 @@ import { Tag } from "@/components/tag";
 import { address } from "@/lib/address";
 import { ApiError, api, call } from "@/lib/api/server";
 import type { Schema } from "@/lib/api/types";
-import { count, dayUtc } from "@/lib/format";
+import { count, localDay } from "@/lib/format";
 import { COUNTRIES, DIMENSIONS, DOMAINS, LEVELS, OUTCOMES, SPLITS } from "@/lib/labels";
 import { openScreen } from "@/lib/open-screen";
 import { known, readParams, type SearchParams } from "../_shared/params";
@@ -134,7 +134,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                   {row.question}
                   <br />
                   <small>
-                    {row.country ? (COUNTRIES[row.country] ?? row.country) : "Country not known"}, reviewed {dayUtc(row.reviewed_at)}
+                    {row.country ? (COUNTRIES[row.country] ?? row.country) : "Country not known"}, reviewed {localDay(row.reviewed_at)}
                     {row.stand_in && ", answered by a stand-in"}
                   </small>
                 </>
@@ -195,7 +195,7 @@ function Evidence({ query }: { query: Schema<"QueryDetail"> }) {
       <div>
         <Tag>{SPLITS[query.split]} split</Tag>
         <Tag>{query.origin === "live" ? "Asked by an employee" : "Synthetic"}</Tag>
-        <Tag tone={query.verified ? "ink" : "plain"}>{query.verified ? `Checked by a person, ${dayUtc(query.verified_at)}` : "Not yet checked by a person"}</Tag>
+        <Tag tone={query.verified ? "ink" : "plain"}>{query.verified ? `Checked by a person, ${localDay(query.verified_at)}` : "Not yet checked by a person"}</Tag>
         {query.has_forbidden_text && <Tag>Has text that no answer may contain</Tag>}
       </div>
     </div>
